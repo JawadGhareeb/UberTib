@@ -1188,21 +1188,7 @@ function DoctorClassificationChips({
   );
 }
 
-const doctorGradeTabs: readonly { value: DoctorGradeTab; label: string }[] = [
-  { value: 'all', label: 'الكل' },
-  ...(['A', 'B', 'C', 'D', 'F', 'pending'] as const).map((grade) => ({
-    value: `scientific:${grade}` as const,
-    label: scientificLabels[grade],
-  })),
-  ...(['A', 'B', 'C', 'D'] as const).map((grade) => ({
-    value: `pricing:${grade}` as const,
-    label: pricingLabels[grade],
-  })),
-  ...(['A', 'B', 'C', 'D'] as const).map((grade) => ({
-    value: `protection:${grade}` as const,
-    label: protectionLabels[grade],
-  })),
-];
+
 
 function DoctorGradeTabs({
   value,
@@ -2069,6 +2055,22 @@ const protectionLabels: Record<FinancialGrade, string> = {
   C: 'حماية أساسية',
   D: 'حماية محدودة',
 };
+
+const doctorGradeTabs: readonly { value: DoctorGradeTab; label: string }[] = [
+  { value: 'all', label: 'الكل' },
+  ...(['A', 'B', 'C', 'D', 'F', 'pending'] as const).map((grade) => ({
+    value: `scientific:${grade}` as const,
+    label: scientificLabels[grade],
+  })),
+  ...(['A', 'B', 'C', 'D'] as const).map((grade) => ({
+    value: `pricing:${grade}` as const,
+    label: pricingLabels[grade],
+  })),
+  ...(['A', 'B', 'C', 'D'] as const).map((grade) => ({
+    value: `protection:${grade}` as const,
+    label: protectionLabels[grade],
+  })),
+];
 
 type DoctorClassificationView = {
   providerId: string;
