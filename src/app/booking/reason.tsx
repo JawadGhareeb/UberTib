@@ -1,5 +1,43 @@
-import { BookingVisitReasonScreen } from '@/features/booking/screens/booking-visit-reason-screen';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 
-export default function BookingReasonRoute() {
-  return <BookingVisitReasonScreen />;
+/** Legacy booking-reason deep links redirect to the new three-step journey. */
+export default function BookingVisitReasonScreen() {
+  const { providerId, serviceCode, dateKey, dateLabel, timeLabel, patientId, reason } =
+    useLocalSearchParams<{
+      providerId?: string;
+      serviceCode?: string;
+      dateKey?: string;
+      dateLabel?: string;
+      timeLabel?: string;
+      patientId?: string;
+      reason?: string;
+    }>();
+
+  if (!dateKey || !dateLabel || !timeLabel || !patientId) {
+    return (
+      <Redirect
+        href={{
+          pathname: '/booking/slots',
+          params: { providerId: providerId ?? '', serviceCode: serviceCode ?? '' },
+        }}
+      />
+    );
+  }
+
+  return (
+    <Redirect
+      href={{
+        pathname: '/booking/review',
+        params: {
+          providerId: providerId ?? '',
+          serviceCode: serviceCode ?? '',
+          dateKey,
+          dateLabel,
+          timeLabel,
+          patientId,
+          ...(reason ? { reason } : {}),
+        },
+      }}
+    />
+  );
 }

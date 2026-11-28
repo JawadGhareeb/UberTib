@@ -8,31 +8,23 @@
 
 When code and canonical documentation disagree, reconcile the mismatch instead of inventing a fallback.
 
-## Dependency rules
+## Page-based architecture
 
-- `src/app` may import `features`, `providers` and `shared`.
-- `src/features/<feature>` may import `shared` and its own files.
-- Cross-feature access goes through the feature public `index.ts`.
-- `src/shared` never imports from `features` or `app`.
-- `src/providers` composes infrastructure and contains no product business rules.
-
-## Responsibilities
-
-- Route files select feature screens and configure navigation only.
-- Feature screens orchestrate one patient use case.
-- Query/mutation hooks own async state and cache behavior.
-- Feature-local mock modules own development fixtures and simulated latency.
-- API modules own transport calls only when live integration is explicitly enabled.
-- Shared UI contains product-agnostic primitives and canonical cross-cutting components.
-- Utilities are pure where possible.
+- Expo Router files in `src/app` own the complete page implementation: page-local types, constants, local mock fixtures, helpers, hooks, state, components and handlers live in the same .tsx file.
+- Each route has a default export; layouts own navigation and state scoped across their child routes.
+- Only genuinely reused code belongs in `src/shared` (components, hooks, state, types, utilities, theme, storage).
+- Routes must not import other route modules; intentionally identical routes may share one implementation in `src/shared/components`. Shared modules must not import route modules. Routes may reuse shared modules; do not create circular dependencies or duplicate shared session state.
+- `src/features` has been removed. Do not recreate feature folders, API foundations or page-specific sidecar modules.
+- Preserve routes, deep links, design, behavior and persisted state during migration. Remove unused code only after checking references.
+- Keep page-local code organized in sections: imports, types, constants, utilities, hooks, components, default page.
 
 ## Current mock-first rule
 
-- Patient flows do not call live APIs in the current development phase.
-- Use feature-local mocks under `mocks/` and keep their response shapes explicit.
-- Mock success must never be presented as backend truth outside development/demo flows.
-- Do not require `EXPO_PUBLIC_API_URL` while mock-first mode is active.
-- When live transport is enabled later, all HTTP goes through `shared/api/http-client.ts`.
+- Patient flows use local mock data, not a live backend.
+- No backend API foundation, HTTP client, gateway, server-state query library or backend URL configuration is required. Do not reintroduce these without explicit approval.
+- Keep static demo fixtures in their consuming page or component; initial shared state belongs in its owning store. Do not recreate a standalone mock-data directory or duplicate mutable session state. Mock success is not backend truth.
+- Native device location and map/reverse-geocoding functionality are separate from backend integration and must be preserved.
+- Future backend integration requires a separate approved architecture and contract.
 
 ## Mobile correctness
 ## HeroUI Native components policy — Patient UI redesign
@@ -44,7 +36,6 @@ When code and canonical documentation disagree, reconcile the mismatch instead o
 
 
 - TypeScript strict mode; no `any`.
-- React Query may own asynchronous mock/server state where caching is useful.
 - Sensitive credentials go through Secure Store when real authentication exists.
 - A real mutation timeout means unknown outcome, not failure; reconcile before creating a new command when idempotency applies.
 - Never expose internal eligibility/classification mechanics or protected backend identifiers.
@@ -69,4 +60,4 @@ When code and canonical documentation disagree, reconcile the mismatch instead o
 
 ## Completion checklist
 
-Remove debug logs and dead code, verify feature boundaries, Arabic/RTL and accessibility, light/dark contrast, loading/empty/error/recovery states, then run `npm run check`.
+Remove debug logs and dead code, verify page ownership and shared boundaries, Arabic/RTL and accessibility, light/dark contrast, loading/empty/error/recovery states, then run `npm run check`.

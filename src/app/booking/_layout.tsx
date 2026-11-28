@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 
-import { BookingDraftProvider } from '@/features/booking/state/booking-draft-provider';
+import { BookingDraftProvider } from '@/shared/state/booking-draft-provider';
 import { useAppTheme } from '@/shared/theme/use-app-theme';
 
 export default function BookingLayout() {

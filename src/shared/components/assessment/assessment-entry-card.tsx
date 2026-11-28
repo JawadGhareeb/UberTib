@@ -2,7 +2,7 @@ import { Button as HeroButton, Card as HeroCard } from 'heroui-native';
 import { View } from 'react-native';
 
 import { AppIcon, AppText } from '@/shared/components/ui';
-import { useAssessmentEntry } from '@/features/assessment/hooks/use-assessment-entry';
+import { useAssessmentEntry } from '@/shared/hooks/use-assessment-entry';
 
 /** Identical assessment entry in Home and Discover; no duplicate visual/behavioral copies. */
 export function AssessmentEntryCard() {

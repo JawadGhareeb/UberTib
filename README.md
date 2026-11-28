@@ -7,14 +7,13 @@ Patient-facing React Native application for UperTib.
 - Expo SDK 57 + Expo Router
 - React Native + strict TypeScript
 - HeroUI Native + Uniwind + Tailwind CSS 4
-- TanStack React Query
 - Expo Secure Store
 - IBM Plex Sans Arabic
 - ESLint + Prettier
 
 ## Current development mode
 
-The Patient app is currently **mock-first**. No screen requires a live backend URL and no Patient flow should call a network API until backend integration is explicitly enabled.
+The Patient app is currently **mock-first**. No screen requires a live backend URL. Patient flows use local mock data; the previous backend API foundation has been removed. Device location and map services remain separate.
 
 The local mocks preserve the screen and state contracts while the real backend contracts are still being completed. The supplied Postman collection remains useful as example-shape reference material, but it is not treated as a live dependency of this app.
 
@@ -22,7 +21,20 @@ The local mocks preserve the screen and state contracts while the real backend c
 
 Product behavior and UX contracts are owned by `UperTip/UperTib-Docs`. This repository implements the Patient mobile surface and must not invent backend business rules.
 
-Read `docs/MOBILE_FOUNDATION.md`, `docs/DESIGN_SYSTEM_RULES.md` and `AGENTS.md` before adding a feature.
+Read `AGENTS.md` and the canonical product documentation before adding a page.
+
+## Architecture
+
+Single-file page-based architecture: each Expo Router page owns its local types, constants, mock fixtures, utilities, hooks, state and components. Cross-page code belongs in `src/shared`. The old `src/features` and `src/shared/mock` trees have been removed. Static demo fixtures live in the consuming page/component; initial shared state belongs in its owning store. Scenario configuration and shared session mutations live in `src/shared/state/scenario-store.ts`. This teaching variant intentionally permits duplicated static fixtures; production code normally favors a shared source of truth. Keep shared session state and route layouts intact.
+
+```text
+src/
+  app/       # Expo Router pages and layouts; page-local logic lives in each route
+  shared/    # Reusable components, hooks, state, types, utilities and theme
+  types/     # Ambient declarations (where applicable)
+```
+
+Do not import one route from another. Identical route experiences may reuse a shared screen; platform-specific native/web implementations remain separate. The `@/*` alias resolves to `src/*`.
 
 ## Start
 
@@ -47,7 +59,7 @@ add native modules to an existing binary.
 
 ## Mobile build verification
 
-Use `npm run lint` to verify the entire repo with **zero allowed ESLint warnings** and `npm run typecheck` to check strict TypeScript. `npm run build` is the single local gate: Lint, TypeScript, canonical Uniwind theme validation, Android Expo production JS export and iOS Expo production JS export. Generated files go to `dist/android` and `dist/ios` (ignored by Git).
+Use `npm run lint` to verify the entire repo with **zero allowed ESLint warnings** and `npm run typecheck` to check strict TypeScript. `npm run build` is the single local gate: Lint, TypeScript, Android Expo production JS export and iOS Expo production JS export. Generated files go to `dist/android` and `dist/ios` (ignored by Git).
 
 ```bash
 npm run lint
@@ -60,8 +72,6 @@ The `build` script validates **Expo JavaScript bundles** for both platforms. It 
 The design-system preview route is `/dev/ui-kit` (development builds only). It exercises HeroUI Native Button, Card and Input, the UberTib Arabic font, and light/dark brand themes without changing patient screens.
 
 ```bash
-npm run uniwind:theme:sync
-npm run uniwind:theme:check
 npm run start
 ```
 
@@ -72,7 +82,7 @@ The CSS theme is generated from `src/shared/theme/tokens.json`. Never edit `src/
 Phone verification is local-only during UI development.
 
 ```text
-Verification code: 123456
+Verification code: 000000
 ```
 
 ## Quality gate

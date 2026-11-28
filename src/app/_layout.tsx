@@ -13,14 +13,53 @@ import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { HeroUINativeProvider } from 'heroui-native/provider';
 
-import { AppProviders } from '@/shared/components/app-providers';
 import { useAppTheme } from '@/shared/theme/use-app-theme';
 import { initializePreferredTheme } from '@/shared/theme/theme-preference';
+
+import type { PropsWithChildren } from 'react';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+
+import { CareDraftProvider } from '@/shared/state/care-draft-provider';
+import { DoctorFavoritesProvider } from '@/shared/state/doctor-favorites-provider';
+import { PreferredLocationProvider } from '@/shared/state/preferred-location-provider';
+import { useAuthSession } from '@/shared/state/auth-session-store';
+
 
 // Yoga remains physically LTR; individual Arabic layouts manage their own RTL.
 I18nManager.allowRTL(false);
 I18nManager.forceRTL(false);
 I18nManager.swapLeftAndRightInRTL?.(false);
+
+/** React-only providers still own storage hydration and session-local demo flows. */
+function SessionScopedProviders({ children }: PropsWithChildren) {
+  const sessionEpoch = useAuthSession((state) => state.sessionEpoch);
+  return <SessionData key={sessionEpoch}>{children}</SessionData>;
+}
+
+/** Retains existing scoped hydration behavior until their stores are migrated. */
+function SessionData({ children }: PropsWithChildren) {
+  return (
+    <PreferredLocationProvider>
+      <CareDraftProvider>
+        <DoctorFavoritesProvider>
+          {children}
+        </DoctorFavoritesProvider>
+      </CareDraftProvider>
+    </PreferredLocationProvider>
+  );
+}
+
+function AppProviders({ children }: PropsWithChildren) {
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <KeyboardProvider statusBarTranslucent>
+      <SessionScopedProviders>{children}</SessionScopedProviders>
+    </KeyboardProvider>
+    </GestureHandlerRootView>
+  );
+}
+
 
 function RootNavigator() {
   const { colors, scheme } = useAppTheme();

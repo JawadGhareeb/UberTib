@@ -1,7 +1,4 @@
-import { AlternativeAppointmentScreen } from '@/features/booking';
+import BookingStatusScreen from '@/shared/components/booking/booking-status-screen';
 
-function AlternativeAppointmentRoute() {
-  return <AlternativeAppointmentScreen />;
-}
-
-export default AlternativeAppointmentRoute;
+// Both routes intentionally share the same booking state and guards.
+export default BookingStatusScreen;

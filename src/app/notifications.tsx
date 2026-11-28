@@ -1,7 +1,522 @@
-import { NotificationCentreScreen } from '@/features/platform';
+import type { Href } from 'expo-router';
+import type { MockScenarioDefinition } from '@/shared/state/scenario-store';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
 
-function NotificationsRoute() {
-  return <NotificationCentreScreen />;
+import { AppHeader } from '@/shared/components/navigation';
+import { SectionTabs } from '@/shared/components/ui/section-tabs';
+
+import { AppIcon, AppText, ReadStateBoundary, Screen } from '@/shared/components/ui';
+import type { AppIconName } from '@/shared/components/ui/app-icon';
+import { useMockScenario } from '@/shared/state/scenario-store';
+
+// Local notification and attention training fixtures.
+interface MockAttentionItem {
+  id: string;
+  title: string;
+  detail: string;
+  actionLabel: string;
+  href: Href;
+  tone: 'info' | 'warning';
 }
 
-export default NotificationsRoute;
+interface MockNotification {
+  id: string;
+  title: string;
+  detail: string;
+  timeLabel: string;
+  unread: boolean;
+  href: Href;
+}
+
+const mockNeedsAttention: MockAttentionItem[] = [
+  {
+    id: 'attention-booking',
+    title: 'موعد فحص مؤكد',
+    detail: 'فحص الأسنان · السبت 24 تشرين الأول · 10:30 ص',
+    actionLabel: 'عرض الحجز',
+    href: '/booking/booking-001' as const,
+    tone: 'info' as const,
+  },
+  {
+    id: 'attention-follow-up',
+    title: 'متابعة علاج مستحقة',
+    detail: 'راجع تعليمات الجلسة القادمة ضمن حالة علاج العصب.',
+    actionLabel: 'فتح الحالة',
+    href: '/care/case-001/follow-ups' as const,
+    tone: 'warning' as const,
+  },
+  {
+    id: 'attention-submission',
+    title: 'طلب تمثيل قيد المراجعة',
+    detail: 'لا تحتاج لإعادة الإرسال. النتيجة ستظهر عند اكتمال المراجعة.',
+    actionLabel: 'عرض الطلب',
+    href: '/profile/family' as const,
+    tone: 'info' as const,
+  },
+];
+
+const mockNotifications: MockNotification[] = [
+  {
+    id: 'notification-001',
+    title: 'تم تأكيد موعدك',
+    detail: 'فحص الأسنان مع د. ليان يوسف.',
+    timeLabel: '18 تشرين الأول',
+    unread: true,
+    href: '/booking/booking-001' as const,
+  },
+  {
+    id: 'notification-002',
+    title: 'تم تحديث الحالة العلاجية',
+    detail: 'أصبحت مرحلة علاج القنوات هي المرحلة الحالية.',
+    timeLabel: '14 أيلول',
+    unread: true,
+    href: '/care/case-001/timeline' as const,
+  },
+  {
+    id: 'notification-003',
+    title: 'الخطة العلاجية مقبولة',
+    detail: 'يمكنك الرجوع لنسخة الخطة والمبلغ المقبول من حالة العلاج.',
+    timeLabel: '8 سبتمبر',
+    unread: false,
+    href: '/care/case-001/plan' as const,
+  },
+];
+
+function getMockNeedsAttentionForScenario(scenario: MockScenarioDefinition) {
+  const items = [...mockNeedsAttention];
+
+  if (scenario.flags?.emptyNewPatient) return [];
+
+  if (scenario.flags?.bookingAlternative) {
+    items.unshift({
+      id: 'attention-booking-alternative',
+      title: 'موعد بديل بانتظار قرارك',
+      detail: 'الحجز غير مؤكد، والاقتراح ينتهي اليوم · 8:00 م.',
+      actionLabel: 'مراجعة البديل',
+      href: '/booking/booking-001/alternative' as const,
+      tone: 'warning' as const,
+    });
+  }
+
+  if (scenario.flags?.providerEligibilityUnavailable) {
+    items.unshift({
+      id: 'attention-provider-unavailable',
+      title: 'خيار الطبيب لم يعد متاحاً',
+      detail: 'تغيرت الأهلية لهذا الطبيب والخدمة والفرع. اختَر خياراً آخر قبل الحجز.',
+      actionLabel: 'عرض الخيارات',
+      href: '/discover/providers/results' as const,
+      tone: 'warning' as const,
+    });
+  }
+
+  if (scenario.flags?.carePlanAmended) {
+    items.unshift({
+      id: 'attention-plan-amendment',
+      title: 'تعديل على الخطة يحتاج موافقتك',
+      detail: 'راجع ما تغير وفرق السعر قبل قبول النسخة الجديدة.',
+      actionLabel: 'مراجعة التعديل',
+      href: '/care/case-001/plan' as const,
+      tone: 'warning' as const,
+    });
+  }
+
+  if (scenario.flags?.followUpDue || scenario.flags?.followUpOverdue) {
+    items.unshift({
+      id: 'attention-follow-up-due',
+      title: scenario.flags?.followUpOverdue ? 'متابعة علاج متأخرة' : 'متابعة علاج مستحقة اليوم',
+      detail: scenario.flags?.followUpOverdue
+        ? 'مر موعد المتابعة وما زالت بحاجة لإجراء.'
+        : 'المتابعة مستحقة حتى لو ما وصلك إشعار خارجي.',
+      actionLabel: 'عرض المتابعة',
+      href: '/care/case-001/follow-ups' as const,
+      tone: 'warning' as const,
+    });
+  }
+
+  if (scenario.flags?.financeLifecycle) {
+    items.unshift({
+      id: 'attention-financial-response',
+      title: 'حدث مالي يحتاج ردك',
+      detail: 'يوجد حدث مالي مُبلّغ عنه ولم يتحول إلى حقيقة مستقرة قبل تأكيدك أو اعتراضك.',
+      actionLabel: 'مراجعة الحدث المالي',
+      href: '/care/case-001/financial/timeline' as const,
+      tone: 'warning' as const,
+    });
+  }
+
+  if (scenario.flags?.claimAppealEligible) {
+    items.unshift({
+      id: 'attention-claim-appeal',
+      title: 'مهلة استئناف مطالبة مفتوحة',
+      detail: 'الاستئناف متاح حتى 28 سبتمبر.',
+      actionLabel: 'مراجعة القرار',
+      href: '/care/case-001/claims/claim-001' as const,
+      tone: 'warning' as const,
+    });
+  }
+
+  if (scenario.flags?.reviewAppealEligible) {
+    items.unshift({
+      id: 'attention-review-appeal',
+      title: 'قرار تقييم قابل للاستئناف',
+      detail: 'راجع سبب القرار والمهلة قبل إرسال الاستئناف.',
+      actionLabel: 'عرض التقييم',
+      href: '/care/case-001/reviews/review-001' as const,
+      tone: 'warning' as const,
+    });
+  }
+
+  return items;
+}
+
+function getMockNotificationsForScenario(scenario: MockScenarioDefinition) {
+  const items = [...mockNotifications];
+
+  if (scenario.flags?.emptyNewPatient) return [];
+
+  if (scenario.flags?.bookingAlternative) {
+    items.unshift({
+      id: 'notification-booking-alternative',
+      title: 'العيادة اقترحت موعداً بديلاً',
+      detail: 'طلب الحجز ما زال غير مؤكد ويحتاج قرارك قبل انتهاء المهلة.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/booking/booking-001/alternative' as const,
+    });
+  }
+
+  if (scenario.flags?.bookingAlternativeExpired) {
+    items.unshift({
+      id: 'notification-booking-alternative-expired',
+      title: 'انتهت مهلة الموعد البديل',
+      detail: 'أُغلق طلب الحجز بدون تأكيد وبدون عقوبة عليك.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/booking/booking-001' as const,
+    });
+  }
+
+  if (scenario.flags?.bookingEligibilityReview) {
+    items.unshift({
+      id: 'notification-booking-eligibility-review',
+      title: 'موعدك تحت مراجعة الأهلية',
+      detail: 'لا تتوجه للموعد حتى يكتمل التحقق وتظهر الحالة النهائية.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/booking/booking-001' as const,
+    });
+  }
+
+  if (scenario.flags?.bookingEligibilityRestored) {
+    items.unshift({
+      id: 'notification-booking-eligibility-restored',
+      title: 'تم تأكيد الموعد بعد مراجعة الأهلية',
+      detail: 'اكتمل التحقق وعاد الحجز إلى الحالة المؤكدة.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/booking/booking-001' as const,
+    });
+  }
+
+  if (scenario.flags?.bookingEligibilityCancelled) {
+    items.unshift({
+      id: 'notification-booking-eligibility-cancelled',
+      title: 'أُلغي الموعد بسبب أهلية مقدم الخدمة',
+      detail: 'الإلغاء تم بدون عقوبة عليك ويمكنك اختيار موعد أو مقدم خدمة جديد.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/booking/booking-001' as const,
+    });
+  }
+
+  if (scenario.flags?.providerEligibilityUnavailable) {
+    items.unshift({
+      id: 'notification-provider-unavailable',
+      title: 'تغيرت أهلية خيار كنت تراجعه',
+      detail: 'تم سحب إجراء الحجز من بطاقة الطبيب. افتح النتائج لاختيار خيار مؤهل حالياً.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/discover/providers/results' as const,
+    });
+  }
+
+  if (scenario.flags?.carePlanAmended) {
+    items.unshift({
+      id: 'notification-plan-amended',
+      title: 'وصل تعديل على خطتك العلاجية',
+      detail: 'النسخة المقبولة الحالية ما زالت الحاكمة حتى توافق على التعديل ويُؤكد.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/care/case-001/plan' as const,
+    });
+  }
+
+  if (scenario.flags?.carePlanAmendmentAccepted) {
+    items.unshift({
+      id: 'notification-plan-amendment-accepted',
+      title: 'تم اعتماد النسخة الجديدة من الخطة',
+      detail: 'الخطة 3 أصبحت النسخة الحاكمة وتم إنشاء لقطة مالية جديدة مع حفظ النسخة السابقة.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/care/case-001/plan' as const,
+    });
+  }
+
+  if (scenario.flags?.careStageReopened) {
+    items.unshift({
+      id: 'notification-stage-reopened',
+      title: 'تم تصحيح مرحلة علاجية',
+      detail: 'أعيد فتح مرحلة سابقة مع حفظ سبب التصحيح والسجل السابق.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/care/case-001/stage/stage-assessment' as const,
+    });
+  }
+
+  if (scenario.flags?.followUpDue || scenario.flags?.followUpOverdue) {
+    items.unshift({
+      id: 'notification-follow-up',
+      title: scenario.flags?.followUpOverdue ? 'المتابعة أصبحت متأخرة' : 'المتابعة مستحقة الآن',
+      detail: 'افتح الحالة لمراجعة المتابعة والإجراء المطلوب.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/care/case-001/follow-ups' as const,
+    });
+  }
+
+  if (scenario.flags?.followUpCompleted) {
+    items.unshift({
+      id: 'notification-follow-up-completed',
+      title: 'تم تسجيل المتابعة كمكتملة',
+      detail: 'لم يعد هناك إجراء مطلوب لهذه المتابعة.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/care/case-001/follow-ups' as const,
+    });
+  }
+
+  if (scenario.flags?.reviewVerificationPending) {
+    items.unshift({
+      id: 'notification-review-verification',
+      title: 'تقييمك قيد التحقق',
+      detail: 'تم استلام التقييم لكنه لم يصبح منشوراً قبل اكتمال التحقق.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/care/case-001/reviews/review-001' as const,
+    });
+  }
+
+  if (scenario.flags?.claimDecision) {
+    items.unshift({
+      id: 'notification-claim-decision',
+      title: 'صدر قرار على مطالبتك',
+      detail: 'افتح المطالبة لعرض مصدر القرار وسببه وأثره.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/care/case-001/claims/claim-001' as const,
+    });
+  }
+
+  if (scenario.flags?.financeLifecycle) {
+    items.unshift({
+      id: 'notification-finance-disputed',
+      title: 'يوجد حدث مالي يحتاج توضيحاً',
+      detail: 'تم تسجيل اعتراض على حدث مالي، والسجل الأصلي ما زال محفوظاً.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/care/case-001/financial/timeline' as const,
+    });
+  }
+
+  return items;
+}
+
+
+const icons = {
+  calendar: { ios: 'calendar', android: 'calendar_month', web: 'calendar_month' },
+  care: { ios: 'heart.text.square', android: 'monitor_heart', web: 'monitor_heart' },
+  finance: { ios: 'doc.text', android: 'receipt_long', web: 'receipt_long' },
+  bell: { ios: 'bell', android: 'notifications', web: 'notifications' },
+} as const satisfies Record<string, AppIconName>;
+
+function iconFor(title: string): AppIconName {
+  if (/موعد|حجز/.test(title)) return icons.calendar;
+  if (/مالي|دفع|استرداد/.test(title)) return icons.finance;
+  if (/علاج|خطة|متابعة/.test(title)) return icons.care;
+  return icons.bell;
+}
+type NotificationTab = 'attention' | 'history';
+
+export default function NotificationCentreScreen() {
+  const router = useRouter();
+  const getSurfaceState = useMockScenario((state) => state.getSurfaceState);
+  const markNotificationRead = useMockScenario((state) => state.markNotificationRead);
+  const readNotificationIds = useMockScenario((state) => state.readNotificationIds);
+  const scenario = useMockScenario((state) => state.scenario);
+  const [tab, setTab] = useState<NotificationTab>('attention');
+  const actions = getMockNeedsAttentionForScenario(scenario);
+  const notifications = getMockNotificationsForScenario(scenario).map((item) => ({
+    ...item,
+    unread: item.unread && !readNotificationIds.includes(item.id),
+  }));
+  const unread = notifications.filter((item) => item.unread).length;
+
+  return (
+    <Screen
+      contentClassName="px-0 py-0"
+      header={<AppHeader title="الإشعارات" variant="detail" showBack />}
+    >
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerClassName="mx-auto w-full max-w-[430px] gap-4 px-4 pb-20 pt-4"
+        showsVerticalScrollIndicator={false}
+      >
+        <SectionTabs
+          solidActive
+          value={tab}
+          onValueChange={setTab}
+          items={[
+            { value: 'attention', label: 'مطلوب منك', count: actions.length },
+            { value: 'history', label: 'كل الإشعارات', count: unread },
+          ]}
+        />
+        {tab === 'attention' ? (
+          <ReadStateBoundary
+            state={getSurfaceState('attention')}
+            emptyTitle="ما في شي يحتاج إجراء حالياً"
+            emptyDescription="أي مهام أو مواعيد بحاجة لقرار منك رح تظهر هون."
+          >
+            <View className="gap-2">
+              <AppText variant="heading-4" align="right">
+                إجراءات تحتاج انتباهك
+              </AppText>
+              {actions.map((item) => (
+                <Pressable
+                  key={item.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.title}
+                  className="min-h-[90px] flex-row-reverse items-center gap-3 rounded-[15px] border border-border-subtle bg-surface-default p-3"
+                  onPress={() => router.push(item.href)}
+                >
+                  <View
+                    className={
+                      'h-11 w-11 shrink-0 items-center justify-center rounded-[12px] ' +
+                      (item.tone === 'warning' ? 'bg-tone-warning-fill' : 'bg-action-subtle')
+                    }
+                  >
+                    <AppIcon
+                      name={iconFor(item.title)}
+                      size={22}
+                      tone={item.tone === 'warning' ? 'warning' : 'action'}
+                    />
+                  </View>
+                  <View className="min-w-0 flex-1 items-end gap-1">
+                    <AppText
+                      align="right"
+                      variant="label"
+                      className="font-ui-semibold"
+                      numberOfLines={2}
+                    >
+                      {item.title}
+                    </AppText>
+                    <AppText
+                      align="right"
+                      variant="caption"
+                      className="text-content-secondary"
+                      numberOfLines={2}
+                    >
+                      {item.detail}
+                    </AppText>
+                    <AppText
+                      align="right"
+                      variant="caption"
+                      className="font-ui-semibold text-content-link"
+                    >
+                      {item.actionLabel}
+                    </AppText>
+                  </View>
+                  <AppIcon
+                    name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }}
+                    size={16}
+                    tone="secondary"
+                  />
+                </Pressable>
+              ))}
+            </View>
+          </ReadStateBoundary>
+        ) : (
+          <ReadStateBoundary
+            state={getSurfaceState('notifications')}
+            emptyTitle="ما عندك إشعارات حالياً"
+            emptyDescription="بتظهر هون تحديثات الرعاية والحجوزات عند توفرها."
+          >
+            <View className="gap-2">
+              <View className="flex-row-reverse items-center justify-between">
+                <AppText align="right" variant="heading-4">
+                  سجل الإشعارات
+                </AppText>
+                {unread > 0 ? (
+                  <AppText variant="caption" className="text-content-link">
+                    {unread} غير مقروءة
+                  </AppText>
+                ) : null}
+              </View>
+              {notifications.map((item) => (
+                <Pressable
+                  key={item.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.title}
+                  onPress={() => {
+                    if (item.unread) markNotificationRead(item.id);
+                    router.push(item.href);
+                  }}
+                  className={
+                    'min-h-[82px] flex-row-reverse items-center gap-3 rounded-[15px] border border-border-subtle p-3 ' +
+                    (item.unread ? 'bg-action-subtle' : 'bg-surface-default')
+                  }
+                >
+                  <View className="h-10 w-10 shrink-0 items-center justify-center rounded-[11px] bg-surface-default">
+                    <AppIcon name={iconFor(item.title)} size={20} tone="action" />
+                  </View>
+                  <View className="min-w-0 flex-1 items-end gap-1">
+                    <View className="flex-row-reverse items-center gap-2">
+                      <AppText
+                        align="right"
+                        variant="label"
+                        className="min-w-0 flex-1 font-ui-semibold"
+                        numberOfLines={2}
+                      >
+                        {item.title}
+                      </AppText>
+                      {item.unread ? (
+                        <View className="h-[7px] w-[7px] rounded-full bg-action-primary" />
+                      ) : null}
+                    </View>
+                    <AppText
+                      align="right"
+                      variant="caption"
+                      className="text-content-secondary"
+                      numberOfLines={2}
+                    >
+                      {item.detail}
+                    </AppText>
+                    <AppText variant="caption" className="text-content-secondary">
+                      {item.timeLabel}
+                    </AppText>
+                  </View>
+                  <AppIcon
+                    name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }}
+                    size={16}
+                    tone="secondary"
+                  />
+                </Pressable>
+              ))}
+            </View>
+          </ReadStateBoundary>
+        )}
+      </ScrollView>
+    </Screen>
+  );
+}

@@ -1,7 +1,3 @@
-import { BookingStatusScreen } from '@/features/booking/screens/booking-status-screen';
+import BookingStatusScreen from '@/shared/components/booking/booking-status-screen';
 
-function BookingStatusRoute() {
-  return <BookingStatusScreen />;
-}
-
-export default BookingStatusRoute;
+export default BookingStatusScreen;
