@@ -4,12 +4,50 @@ import { AssessmentSessionProvider, useAssessmentSession } from '@/shared/state/
 import { useAppTheme } from '@/shared/theme/use-app-theme';
 
 import { useEffect, useRef, useState, type PropsWithChildren } from 'react';
-import {
-  buildAssessmentDraft,
-  isAssessmentDraftRoute,
-} from '@/shared/utils/assessment-draft';
-import { useCareDrafts } from '@/shared/state/care-draft-provider';
+
+import { useCareDrafts, type AssessmentSavedFields, type LocalCareDraft } from '@/shared/state/care-draft-provider';
 import { useHealthNotes } from '@/shared/state/health-notes-store';
+
+
+
+// Local assessment and booking utilities.
+type AssessmentDraftRoute = Extract<LocalCareDraft['route'], `/assessment/${string}`>;
+
+const routeDescriptions = {
+  '/assessment/start': 'بداية تحديد الحالة',
+  '/assessment/patient': 'اختيار المريض',
+  '/assessment/complaint': 'تحديد المشكلة',
+  '/assessment/location': 'مكان المشكلة',
+  '/assessment/questions': 'تفاصيل الأعراض',
+  '/assessment/health': 'مراجعة المعلومات الصحية',
+  '/assessment/media': 'الصور والملفات',
+  '/assessment/review': 'مراجعة الإجابات',
+  '/assessment/needs-more-info': 'توضيح مكان المشكلة',
+  '/assessment/manual-review': 'المراجعة الأولية',
+} as const satisfies Record<AssessmentDraftRoute, string>;
+
+function isAssessmentDraftRoute(path: string): path is AssessmentDraftRoute {
+  return Object.prototype.hasOwnProperty.call(routeDescriptions, path);
+}
+
+function buildAssessmentDraft(
+  route: AssessmentDraftRoute,
+  assessment: AssessmentSavedFields,
+  returnTo?: string,
+): Omit<LocalCareDraft, 'updatedAt'> {
+  return {
+    id: 'assessment-' + assessment.patient,
+    kind: 'assessment',
+    title: assessment.complaint || 'ساعدني أحدد حالتي',
+    detail: [routeDescriptions[route], assessment.location || undefined]
+      .filter(Boolean)
+      .join(' · '),
+    route,
+    params: returnTo === 'review' ? { returnTo: 'review' } : {},
+    assessment,
+  };
+}
+
 
 
 /**

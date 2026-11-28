@@ -1,9 +1,43 @@
 import { SymbolView } from 'expo-symbols';
 import { Pressable } from 'react-native';
 
-import { useAppDirection } from '@/shared/utils/app-direction';
+
 import { useAppTheme } from '@/shared/theme/use-app-theme';
-import { cn } from '@/shared/utils/cn';
+
+// Local styling and direction utilities.
+type AppDirection = 'rtl' | 'ltr';
+
+type AppDirectionValue = {
+  direction: AppDirection;
+  isRTL: boolean;
+  rowClassName: 'flex-row-reverse' | 'flex-row';
+  rowReverseClassName: 'flex-row' | 'flex-row-reverse';
+  startClassName: 'self-end' | 'self-start';
+  endClassName: 'self-start' | 'self-end';
+  textAlign: 'right' | 'left';
+  writingDirection: AppDirection;
+};
+
+const rtl: AppDirectionValue = {
+  direction: 'rtl',
+  isRTL: true,
+  rowClassName: 'flex-row-reverse',
+  rowReverseClassName: 'flex-row',
+  startClassName: 'self-end',
+  endClassName: 'self-start',
+  textAlign: 'right',
+  writingDirection: 'rtl',
+};
+
+function useAppDirection(): AppDirectionValue {
+  return rtl;
+}
+
+function cn(...classes: (string | false | null | undefined)[]): string {
+  return classes.filter(Boolean).join(' ');
+}
+
+
 
 interface ThemeToggleProps {
   alignToStart?: boolean;

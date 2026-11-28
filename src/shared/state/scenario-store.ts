@@ -1,6 +1,19 @@
 import { create } from 'zustand';
 import { registerSessionStore } from '@/shared/state/session-stores';
-import type { StructuralReadState } from '@/shared/types/structural-read-state';
+
+// Local types.
+type StructuralReadState =
+  | 'loading-initial'
+  | 'loading-refresh'
+  | 'empty-no-data'
+  | 'empty-filtered'
+  | 'partial'
+  | 'stale'
+  | 'error-fetch'
+  | 'error-permission'
+  | 'success';
+
+
 
 // Scenario configuration and shared session state.
 export type MockReadState = StructuralReadState;

@@ -3,7 +3,13 @@ import { TextInput, View } from 'react-native';
 
 import { AppIcon } from '@/shared/components/ui/app-icon';
 import { useAppTheme } from '@/shared/theme/use-app-theme';
-import { cn } from '@/shared/utils/cn';
+
+// Local styling and direction utilities.
+function cn(...classes: (string | false | null | undefined)[]): string {
+  return classes.filter(Boolean).join(' ');
+}
+
+
 
 type InputProps = ComponentProps<typeof TextInput>;
 

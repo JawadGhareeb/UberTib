@@ -4,7 +4,13 @@ import { Pressable, View } from 'react-native';
 
 import { AppIcon, type AppIconName } from '@/shared/components/ui/app-icon';
 import { AppText } from '@/shared/components/ui/app-text';
-import { cn } from '@/shared/utils/cn';
+
+// Local styling and direction utilities.
+function cn(...classes: (string | false | null | undefined)[]): string {
+  return classes.filter(Boolean).join(' ');
+}
+
+
 
 type InputProps = ComponentProps<typeof Input>;
 type TextFieldProps = Omit<InputProps, 'variant'> & {

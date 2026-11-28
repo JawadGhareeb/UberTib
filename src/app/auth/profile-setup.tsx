@@ -1,29 +1,483 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import {
-  Avatar,
-  Button,
-  Dialog,
-  FieldError,
-  Input,
-  Label,
-  RadioGroup,
-  TextField,
-  Typography,
-} from 'heroui-native';
-import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
+import { Avatar, Button, Dialog, FieldError, Input, Label, RadioGroup, TextField, Typography, Button as MediaHeroButton, Button as NavigationHeroButton } from 'heroui-native';
+import { useState, useRef, useEffect } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, View , Image} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { KeyboardResponsiveScrollView } from '@/shared/components/ui/keyboard-responsive-scroll-view';
 
 import { useProfilePhoto } from '@/shared/state/profile-photo-store';
-import { EditableProfileAvatar } from '@/shared/components/media/editable-profile-avatar';
-import { OutlineIcon } from '@/shared/components/media/outline-icon';
+
+
 import { resolveSafeReturnTo } from '@/shared/navigation/auth-intent';
 import { usePreferredLocation } from '@/shared/state/preferred-location-provider';
-import { BrandLogo } from '@/shared/components/brand';
-import { AuthBackButton } from '@/shared/components/navigation/auth-back-button';
+
+
 import { useAppTheme } from '@/shared/theme/use-app-theme';
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
+
+
+function AuthBackButton({
+  onPress,
+  label = 'رجوع',
+}: {
+  onPress: () => void;
+  label?: string;
+}) {
+  const { colors } = useAppTheme();
+  return (
+    <NavigationHeroButton
+      variant="ghost"
+      size="sm"
+      className="h-11 w-11 items-center justify-center rounded-[13px] bg-action-subtle p-0"
+      onPress={onPress}
+      accessibilityLabel={label}
+    >
+      <OutlineIcon name="arrow-right" size={24} color={colors.action.primary} />
+    </NavigationHeroButton>
+  );
+}
+
+
+
+interface BrandLogoProps {
+  size?: number;
+  layout?: 'horizontal' | 'stacked';
+  appearance?: 'auto' | 'light' | 'dark';
+}
+
+const lightLogo = require('../../shared/assets/black-logo-header.png');
+
+const darkLogo = require('../../shared/assets/white-logo-header.png');
+
+function BrandLogo({
+  size = 36,
+  layout = 'horizontal',
+  appearance = 'auto',
+}: BrandLogoProps) {
+  const { scheme } = useAppTheme();
+  const useDarkLogo = appearance === 'dark' || (appearance === 'auto' && scheme === 'dark');
+  const width = size * (layout === 'stacked' ? 4 : 3.6);
+  const dimensions = { width, height: width / 2 };
+
+  return (
+    <View accessibilityLabel="UberTib" accessibilityRole="image" style={dimensions}>
+      <Image
+        fadeDuration={0}
+        resizeMode="contain"
+        source={lightLogo}
+        style={[dimensions, { position: 'absolute', opacity: useDarkLogo ? 0 : 1 }]}
+      />
+      <Image
+        fadeDuration={0}
+        resizeMode="contain"
+        source={darkLogo}
+        style={[dimensions, { position: 'absolute', opacity: useDarkLogo ? 1 : 0 }]}
+      />
+    </View>
+  );
+}
+
+
+interface EditableProfileAvatarProps {
+  value: SelectedMediaFile | null;
+  onChange: (value: SelectedMediaFile | null) => void;
+  disabled?: boolean;
+  beforeEdit?: () => boolean;
+}
+
+function EditableProfileAvatar({
+  value,
+  onChange,
+  disabled = false,
+  beforeEdit,
+}: EditableProfileAvatarProps) {
+  const { colors } = useAppTheme();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const selectSource = (source: MediaSource) => {
+    if (busy) return;
+    setOpen(false);
+    setError(undefined);
+    setBusy(true);
+    // Dismiss the HeroUI portal before presenting an OS camera/gallery picker.
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      void (async () => {
+        try {
+          const files = await pickMediaFromDevice(source, { squareCrop: true });
+          if (files?.[0]) onChange(files[0]);
+        } catch (cause) {
+          setError(cause instanceof Error ? cause.message : 'تعذّر اختيار الصورة. حاول مرة ثانية.');
+        } finally {
+          setBusy(false);
+        }
+      })();
+    }, 400);
+  };
+
+  return (
+    <View className="items-center gap-1">
+      <Pressable
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={value ? 'تغيير الصورة الشخصية' : 'إضافة صورة شخصية'}
+        accessibilityHint="اختيار صورة من المعرض أو الكاميرا"
+        accessibilityState={{ disabled: busy || disabled }}
+        disabled={busy || disabled}
+        onPress={() => {
+          if (beforeEdit && !beforeEdit()) return;
+          setOpen(true);
+        }}
+        className="relative items-center justify-center"
+      >
+        <Avatar size="lg" color="accent" variant="soft">
+          {value ? <Avatar.Image source={{ uri: value.uri }} /> : null}
+          <Avatar.Fallback />
+        </Avatar>
+        <View
+          pointerEvents="none"
+          className="absolute -bottom-1 -right-2 h-8 w-8 items-center justify-center rounded-full border-2 border-surface-default bg-action-primary"
+        >
+          <OutlineIcon name="camera" size={17} color={colors.surface.inverse} />
+        </View>
+      </Pressable>
+      {busy ? (
+        <MediaHeroButton variant="ghost" size="sm" isDisabled>
+          <MediaHeroButton.Label>جاري الاختيار...</MediaHeroButton.Label>
+        </MediaHeroButton>
+      ) : null}
+      {value && !busy ? (
+        <MediaHeroButton
+          variant="ghost"
+          size="sm"
+          className="rounded-form-field"
+          onPress={() => {
+            if (beforeEdit && !beforeEdit()) return;
+            onChange(null);
+            setError(undefined);
+          }}
+        >
+          <MediaHeroButton.Label className="text-text-secondary">إزالة الصورة</MediaHeroButton.Label>
+        </MediaHeroButton>
+      ) : null}
+      <FieldError isInvalid={Boolean(error)}>{error}</FieldError>
+      <MediaSourceDialog
+        visible={open}
+        onClose={() => setOpen(false)}
+        onSelect={selectSource}
+        allowFiles={false}
+        busy={busy}
+        title="الصورة الشخصية"
+        description="التقط صورة جديدة أو اختر صورة من المعرض"
+      />
+    </View>
+  );
+}
+
+type SelectedMediaFile = {
+  uri: string;
+  fileName: string;
+  mimeType?: string;
+  size?: number;
+  width?: number;
+  height?: number;
+  source: MediaSource;
+};
+
+type MediaPickerOptions = {
+  allowMultiple?: boolean;
+  squareCrop?: boolean;
+  quality?: number;
+};
+
+async function pickMediaFromDevice(
+  source: MediaSource,
+  { allowMultiple = false, squareCrop = false, quality = 0.85 }: MediaPickerOptions = {},
+): Promise<SelectedMediaFile[] | null> {
+  if (source === 'files') {
+    const result = await DocumentPicker.getDocumentAsync({
+      type: '*/*',
+      multiple: allowMultiple,
+      copyToCacheDirectory: true,
+    });
+    if (result.canceled) return null;
+    return result.assets.map((asset) => ({
+      uri: asset.uri,
+      fileName: asset.name,
+      mimeType: asset.mimeType,
+      size: asset.size,
+      source,
+    }));
+  }
+
+  if (source === 'camera') {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      throw new Error('يحتاج التطبيق إذن الكاميرا لالتقاط صورة. فعّل الإذن من إعدادات الجهاز.');
+    }
+  }
+
+  const config: ImagePicker.ImagePickerOptions = {
+    mediaTypes: ['images'],
+    quality,
+    allowsEditing: squareCrop,
+    ...(squareCrop ? { aspect: [1, 1] as [number, number] } : {}),
+    allowsMultipleSelection: source === 'gallery' && allowMultiple && !squareCrop,
+  };
+  const result =
+    source === 'camera'
+      ? await ImagePicker.launchCameraAsync(config)
+      : await ImagePicker.launchImageLibraryAsync(config);
+  if (result.canceled) return null;
+
+  return result.assets.map((asset) => ({
+    uri: asset.uri,
+    fileName: asset.fileName ?? (source === 'camera' ? 'camera.jpg' : 'image.jpg'),
+    mimeType: asset.mimeType ?? 'image/jpeg',
+    size: asset.fileSize,
+    width: asset.width,
+    height: asset.height,
+    source,
+  }));
+}
+
+type MediaSource = 'camera' | 'gallery' | 'files';
+
+type MediaSourceDialogProps = {
+  visible: boolean;
+  onClose: () => void;
+  onSelect: (source: MediaSource) => void;
+  allowFiles?: boolean;
+  allowedSources?: readonly MediaSource[];
+  videoMode?: boolean;
+  title?: string;
+  description?: string;
+  busy?: boolean;
+};
+
+const mediaSourceOptions: { key: MediaSource; label: string; details: string; icon: OutlineIconName }[] = [
+  {
+    key: 'camera',
+    label: 'التقاط صورة',
+    details: 'التقط صورة جديدة باستخدام الكاميرا',
+    icon: 'camera',
+  },
+  { key: 'gallery', label: 'اختيار من المعرض', details: 'اختر صورة من صور الجهاز', icon: 'images' },
+  {
+    key: 'files',
+    label: 'اختيار ملف',
+    details: 'صور الأشعة، PDF أو ملف محفوظ على الجهاز',
+    icon: 'file',
+  },
+];
+
+function MediaSourceDialog({
+  visible,
+  onClose,
+  onSelect,
+  allowFiles = true,
+  allowedSources,
+  videoMode = false,
+  title = 'إضافة صورة أو ملف',
+  description = 'اختر المصدر الذي يناسبك',
+  busy = false,
+}: MediaSourceDialogProps) {
+  const { colors } = useAppTheme();
+
+  return (
+    <Dialog
+      isOpen={visible}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay />
+        <Dialog.Content className="mx-5 rounded-form-field bg-surface-default p-5">
+          <View
+            className="w-full flex-row items-start justify-between gap-3"
+            style={{ direction: 'ltr' }}
+          >
+            <Dialog.Close variant="ghost" />
+            <View className="min-w-0 flex-1 items-end gap-1">
+              <Dialog.Title
+                className="w-full font-ui-bold text-text-primary"
+                style={{
+                  textAlign: 'right',
+                  writingDirection: 'rtl',
+                  lineHeight: 30,
+                  paddingTop: 3,
+                }}
+              >
+                {title}
+              </Dialog.Title>
+              <Dialog.Description
+                className="w-full font-ui-regular text-text-secondary"
+                style={{ textAlign: 'right', writingDirection: 'rtl', lineHeight: 24 }}
+              >
+                {description}
+              </Dialog.Description>
+            </View>
+          </View>
+          <View className="mt-5 gap-2">
+            {mediaSourceOptions
+              .filter(
+                (option) =>
+                  (allowFiles || option.key !== 'files') &&
+                  (!allowedSources || allowedSources.includes(option.key)),
+              )
+              .map((option) => (
+                <MediaHeroButton
+                  key={option.key}
+                  variant="outline"
+                  size="lg"
+                  isDisabled={busy}
+                  className="min-h-[72px] rounded-form-field border-border-subtle bg-surface-default"
+                  onPress={() => onSelect(option.key)}
+                  accessibilityLabel={
+                    videoMode && option.key === 'camera' ? 'تسجيل فيديو' : option.label
+                  }
+                >
+                  <View className="w-full flex-row items-center gap-3 px-1">
+                    <View className="h-11 w-11 items-center justify-center rounded-form-field bg-action-subtle">
+                      <OutlineIcon name={option.icon} size={23} color={colors.text.primary} />
+                    </View>
+                    <View className="min-w-0 flex-1 items-end gap-0.5">
+                      <Typography.Paragraph
+                        className="font-ui-semibold text-text-primary"
+                        style={{ textAlign: 'right' }}
+                      >
+                        {option.label}
+                      </Typography.Paragraph>
+                      <Typography.Paragraph
+                        type="body-sm"
+                        className="font-ui-regular text-text-secondary"
+                        style={{ textAlign: 'right' }}
+                      >
+                        {option.details}
+                      </Typography.Paragraph>
+                    </View>
+                  </View>
+                </MediaHeroButton>
+              ))}
+          </View>
+          <MediaHeroButton
+            variant="ghost"
+            size="lg"
+            className="mt-3 rounded-form-field"
+            onPress={onClose}
+            isDisabled={busy}
+          >
+            <MediaHeroButton.Label className="font-ui-semibold">إلغاء</MediaHeroButton.Label>
+          </MediaHeroButton>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog>
+  );
+}
+
+type OutlineIconName =
+  | 'user-round'
+  | 'mars'
+  | 'venus'
+  | 'calendar-days'
+  | 'camera'
+  | 'images'
+  | 'file'
+  | 'pencil'
+  | 'arrow-right'
+  | 'map-pin';
+
+function OutlineIcon({
+  name,
+  size = 24,
+  color = 'currentColor',
+  strokeWidth = 2,
+}: {
+  name: OutlineIconName;
+  size?: number;
+  color?: string;
+  strokeWidth?: number;
+}) {
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {name === 'user-round' ? (
+        <>
+          <Circle cx={12} cy={8} r={5} />
+          <Path d="M20 21a8 8 0 0 0-16 0" />
+        </>
+      ) : name === 'mars' ? (
+        <>
+          <Path d="M16 3h5v5" />
+          <Path d="m21 3-6.75 6.75" />
+          <Circle cx={10} cy={14} r={6} />
+        </>
+      ) : name === 'venus' ? (
+        <>
+          <Path d="M12 15v7" />
+          <Path d="M9 19h6" />
+          <Circle cx={12} cy={9} r={6} />
+        </>
+      ) : name === 'calendar-days' ? (
+        <>
+          <Rect x={3} y={3} width={18} height={18} rx={2} />
+          <Path d="M8 2v4M16 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01" />
+        </>
+      ) : name === 'arrow-right' ? (
+        <Path d="M5 12h14m-7-7 7 7-7 7" />
+      ) : name === 'map-pin' ? (
+        <>
+          <Path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
+          <Circle cx={12} cy={10} r={2} />
+        </>
+      ) : name === 'camera' ? (
+        <>
+          <Path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z" />
+          <Circle cx={12} cy={13} r={3} />
+        </>
+      ) : name === 'images' ? (
+        <>
+          <Rect x={8} y={8} width={13} height={13} rx={2} />
+          <Path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
+          <Circle cx={15} cy={13} r={1} />
+          <Path d="m9 20 4-4 2 2 2-2 4 4" />
+        </>
+      ) : name === 'file' ? (
+        <>
+          <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <Path d="M14 2v6h6M8 13h8M8 17h8" />
+        </>
+      ) : (
+        <>
+          <Path d="m16 5 3 3M4 20l4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11z" />
+        </>
+      )}
+    </Svg>
+  );
+}
+
 
 type Gender = 'female' | 'male';
 

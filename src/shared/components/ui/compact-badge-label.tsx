@@ -1,5 +1,11 @@
 import { AppText } from '@/shared/components/ui/app-text';
-import { cn } from '@/shared/utils/cn';
+
+// Local styling and direction utilities.
+function cn(...classes: (string | false | null | undefined)[]): string {
+  return classes.filter(Boolean).join(' ');
+}
+
+
 
 /**
  * Shared compact Arabic badge text.

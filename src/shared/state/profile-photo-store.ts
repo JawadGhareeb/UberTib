@@ -1,6 +1,20 @@
 import { create } from 'zustand';
 import { registerSessionStore } from '@/shared/state/session-stores';
-import type { SelectedMediaFile } from '@/shared/components/media/media-picker';
+
+
+type SelectedMediaFile = {
+  uri: string;
+  fileName: string;
+  mimeType?: string;
+  size?: number;
+  width?: number;
+  height?: number;
+  source: MediaSource;
+};
+
+type MediaSource = 'camera' | 'gallery' | 'files';
+
+
 
 type PhotoState = {
   photo: SelectedMediaFile | null;

@@ -1,13 +1,47 @@
 import { Modal, Pressable, View } from 'react-native';
 import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 
-import { useAppDirection } from '@/shared/utils/app-direction';
+
 import { AppIcon, type AppIconName } from '@/shared/components/ui/app-icon';
 import { AppText } from '@/shared/components/ui/app-text';
 import { Button } from '@/shared/components/ui/button';
 import { theme } from '@/shared/theme';
 import { useAppTheme } from '@/shared/theme/use-app-theme';
-import { cn } from '@/shared/utils/cn';
+
+// Local styling and direction utilities.
+type AppDirection = 'rtl' | 'ltr';
+
+type AppDirectionValue = {
+  direction: AppDirection;
+  isRTL: boolean;
+  rowClassName: 'flex-row-reverse' | 'flex-row';
+  rowReverseClassName: 'flex-row' | 'flex-row-reverse';
+  startClassName: 'self-end' | 'self-start';
+  endClassName: 'self-start' | 'self-end';
+  textAlign: 'right' | 'left';
+  writingDirection: AppDirection;
+};
+
+const rtl: AppDirectionValue = {
+  direction: 'rtl',
+  isRTL: true,
+  rowClassName: 'flex-row-reverse',
+  rowReverseClassName: 'flex-row',
+  startClassName: 'self-end',
+  endClassName: 'self-start',
+  textAlign: 'right',
+  writingDirection: 'rtl',
+};
+
+function useAppDirection(): AppDirectionValue {
+  return rtl;
+}
+
+function cn(...classes: (string | false | null | undefined)[]): string {
+  return classes.filter(Boolean).join(' ');
+}
+
+
 
 interface ConfirmationDialogProps {
   visible: boolean;

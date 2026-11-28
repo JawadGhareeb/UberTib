@@ -1,17 +1,761 @@
-import { Card as HeroCard } from 'heroui-native';
-import { ProviderAvatar } from '@/shared/components/discovery/provider-avatar';
-import { Pressable, View, ScrollView, useWindowDimensions } from 'react-native';
+import { Card as HeroCard, Avatar, Button as NavigationHeroButton } from 'heroui-native';
+
+import { Pressable, View, ScrollView, useWindowDimensions, Share } from 'react-native';
 import { AppIcon, AppText, Button, Screen, StateView } from '@/shared/components/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
-import { ProviderSelectedServiceSummary } from '@/shared/components/discovery/provider-selected-service-summary';
-import { DiscoveryHeader } from '@/shared/components/discovery/pen-discovery-ui';
+
+
 
 import { useDiscoverySession } from '@/shared/state/discovery-session-store';
 
-import { getMockProviderPresentation, getEligibilityDisplay, getVerificationDisplay } from '@/shared/utils/discovery/provider-presentation';
-import { getDoctorClassification } from '@/shared/utils/discovery/doctor-classification';
+
+
 import type { AppIconName } from '@/shared/components/ui/app-icon';
+import { useAppTheme } from '@/shared/theme/use-app-theme';
+import Svg, { Circle, Path, G, Rect } from 'react-native-svg';
+import { useState } from 'react';
+
+
+type OutlineIconName =
+  | 'user-round'
+  | 'mars'
+  | 'venus'
+  | 'calendar-days'
+  | 'camera'
+  | 'images'
+  | 'file'
+  | 'pencil'
+  | 'arrow-right'
+  | 'map-pin';
+
+function OutlineIcon({
+  name,
+  size = 24,
+  color = 'currentColor',
+  strokeWidth = 2,
+}: {
+  name: OutlineIconName;
+  size?: number;
+  color?: string;
+  strokeWidth?: number;
+}) {
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {name === 'user-round' ? (
+        <>
+          <Circle cx={12} cy={8} r={5} />
+          <Path d="M20 21a8 8 0 0 0-16 0" />
+        </>
+      ) : name === 'mars' ? (
+        <>
+          <Path d="M16 3h5v5" />
+          <Path d="m21 3-6.75 6.75" />
+          <Circle cx={10} cy={14} r={6} />
+        </>
+      ) : name === 'venus' ? (
+        <>
+          <Path d="M12 15v7" />
+          <Path d="M9 19h6" />
+          <Circle cx={12} cy={9} r={6} />
+        </>
+      ) : name === 'calendar-days' ? (
+        <>
+          <Rect x={3} y={3} width={18} height={18} rx={2} />
+          <Path d="M8 2v4M16 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01" />
+        </>
+      ) : name === 'arrow-right' ? (
+        <Path d="M5 12h14m-7-7 7 7-7 7" />
+      ) : name === 'map-pin' ? (
+        <>
+          <Path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
+          <Circle cx={12} cy={10} r={2} />
+        </>
+      ) : name === 'camera' ? (
+        <>
+          <Path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z" />
+          <Circle cx={12} cy={13} r={3} />
+        </>
+      ) : name === 'images' ? (
+        <>
+          <Rect x={8} y={8} width={13} height={13} rx={2} />
+          <Path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
+          <Circle cx={15} cy={13} r={1} />
+          <Path d="m9 20 4-4 2 2 2-2 4 4" />
+        </>
+      ) : name === 'file' ? (
+        <>
+          <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <Path d="M14 2v6h6M8 13h8M8 17h8" />
+        </>
+      ) : (
+        <>
+          <Path d="m16 5 3 3M4 20l4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11z" />
+        </>
+      )}
+    </Svg>
+  );
+}
+
+function AuthBackButton({
+  onPress,
+  label = 'رجوع',
+}: {
+  onPress: () => void;
+  label?: string;
+}) {
+  const { colors } = useAppTheme();
+  return (
+    <NavigationHeroButton
+      variant="ghost"
+      size="sm"
+      className="h-11 w-11 items-center justify-center rounded-[13px] bg-action-subtle p-0"
+      onPress={onPress}
+      accessibilityLabel={label}
+    >
+      <OutlineIcon name="arrow-right" size={24} color={colors.action.primary} />
+    </NavigationHeroButton>
+  );
+}
+
+
+
+type AppDirection = 'rtl' | 'ltr';
+
+type AppDirectionValue = {
+  direction: AppDirection;
+  isRTL: boolean;
+  rowClassName: 'flex-row-reverse' | 'flex-row';
+  rowReverseClassName: 'flex-row' | 'flex-row-reverse';
+  startClassName: 'self-end' | 'self-start';
+  endClassName: 'self-start' | 'self-end';
+  textAlign: 'right' | 'left';
+  writingDirection: AppDirection;
+};
+
+const rtl: AppDirectionValue = {
+  direction: 'rtl',
+  isRTL: true,
+  rowClassName: 'flex-row-reverse',
+  rowReverseClassName: 'flex-row',
+  startClassName: 'self-end',
+  endClassName: 'self-start',
+  textAlign: 'right',
+  writingDirection: 'rtl',
+};
+
+function useAppDirection(): AppDirectionValue {
+  return rtl;
+}
+
+function cn(...classes: (string | false | null | undefined)[]): string {
+  return classes.filter(Boolean).join(' ');
+}
+
+function DiscoveryHeader({
+  title,
+  subtitle,
+  showBack = true,
+  showSearchAction = false,
+  showShareAction = false,
+  showFavoriteAction = false,
+  showFilterAction = false,
+  onFilterPress,
+  onBackPress,
+  shareMessage,
+}: {
+  title: string;
+  subtitle?: string;
+  showBack?: boolean;
+  showSearchAction?: boolean;
+  showShareAction?: boolean;
+  showFavoriteAction?: boolean;
+  showFilterAction?: boolean;
+  onFilterPress?: () => void;
+  onBackPress?: () => void;
+  shareMessage?: string;
+}) {
+  const router = useRouter();
+  const { rowClassName } = useAppDirection();
+  // A presentation-only toggle while there is no favorites persistence contract.
+  const [favorite, setFavorite] = useState(false);
+
+  return (
+    <View
+      className={cn(
+        'mx-auto h-16 w-full max-w-[430px] items-center justify-between px-4',
+        (showShareAction || showFavoriteAction || showFilterAction) &&
+          'border-b border-border-subtle bg-surface-default',
+        rowClassName,
+      )}
+    >
+      <AuthBackButton
+        onPress={() => {
+          if (!showBack) return router.replace('/(tabs)/home');
+          if (onBackPress) return onBackPress();
+          if (router.canGoBack()) return router.back();
+          return router.replace('/discover');
+        }}
+      />
+
+      <View className="min-w-0 flex-1 items-center px-2">
+        <AppText
+          align="center"
+          className="w-full font-ui-bold"
+          numberOfLines={1}
+          variant="heading-3"
+        >
+          {title}
+        </AppText>
+        {subtitle ? (
+          <AppText align="center" className="text-content-secondary" variant="caption">
+            {subtitle}
+          </AppText>
+        ) : null}
+      </View>
+
+      {showShareAction ? (
+        <Pressable
+          accessibilityLabel="مشاركة ملف الطبيب"
+          accessibilityRole="button"
+          className="h-11 w-11 items-center justify-center rounded-full bg-action-subtle"
+          onPress={() => {
+            void Share.share({ message: shareMessage ?? title });
+          }}
+        >
+          <AppIcon
+            name={{ ios: 'square.and.arrow.up', android: 'share', web: 'share' }}
+            size={19}
+            tone="action"
+          />
+        </Pressable>
+      ) : showFavoriteAction ? (
+        <Pressable
+          accessibilityLabel={
+            favorite ? 'إلغاء تحديد الخدمة كمفضلة مؤقتاً' : 'تحديد الخدمة كمفضلة مؤقتاً'
+          }
+          accessibilityRole="button"
+          accessibilityState={{ selected: favorite }}
+          className="h-11 w-11 items-center justify-center rounded-full bg-action-subtle"
+          onPress={() => setFavorite((current) => !current)}
+        >
+          <AppIcon
+            name={
+              favorite
+                ? { ios: 'heart.fill', android: 'favorite', web: 'favorite' }
+                : { ios: 'heart', android: 'favorite_border', web: 'favorite_border' }
+            }
+            size={21}
+            tone="action"
+          />
+        </Pressable>
+      ) : showFilterAction ? (
+        <Pressable
+          accessibilityLabel="تصفية النتائج"
+          accessibilityRole="button"
+          className="h-11 w-11 items-center justify-center rounded-full bg-action-subtle"
+          onPress={onFilterPress}
+        >
+          <AppIcon
+            name={{ ios: 'slider.horizontal.3', android: 'tune', web: 'tune' }}
+            size={21}
+            tone="action"
+          />
+        </Pressable>
+      ) : showSearchAction ? (
+        <Pressable
+          accessibilityLabel="البحث في الخدمات"
+          accessibilityRole="button"
+          className="h-11 w-11 items-center justify-center rounded-full bg-action-subtle"
+          onPress={() => router.push('/discover/search')}
+        >
+          <AppIcon
+            name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
+            size={21}
+            tone="action"
+          />
+        </Pressable>
+      ) : (
+        <View className="h-11 w-11" />
+      )}
+    </View>
+  );
+}
+
+function ProviderAvatar({
+  providerId,
+  imageUrl,
+  initials,
+  size = 52,
+}: {
+  providerId?: string;
+  imageUrl?: string;
+  initials?: string;
+  size?: number;
+}) {
+  const provider = getMockProvider(providerId);
+  const uri = imageUrl ?? provider?.imageUrl;
+  const fallback = initials ?? provider?.initials ?? 'د';
+
+  return (
+    <Avatar
+      color="accent"
+      variant="soft"
+      size="lg"
+      style={{ width: size, height: size }}
+      accessibilityLabel="صورة توضيحية للطبيب"
+    >
+      {uri ? <Avatar.Image source={{ uri }} /> : null}
+      <Avatar.Fallback>{fallback}</Avatar.Fallback>
+    </Avatar>
+  );
+}
+
+function ProviderSelectedServiceSummary({
+  serviceCode,
+  title,
+}: {
+  serviceCode: string;
+  title: string;
+}) {
+  return (
+    <View
+      className="flex-row-reverse items-center gap-3 rounded-[16px] border border-border-subtle bg-surface-subtle px-3 py-3"
+      accessible
+      accessibilityLabel={'الخدمة المختارة: ' + title}
+    >
+      <View className="h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[14px] bg-action-subtle">
+        <ServiceIcon serviceId={serviceCode} size={34} />
+      </View>
+      <View className="min-w-0 flex-1 items-end gap-1">
+        <AppText align="right" variant="caption" className="w-full text-content-secondary">
+          عم تبحث عن أطباء لخدمة
+        </AppText>
+        <AppText
+          align="right"
+          variant="heading-4"
+          className="w-full font-ui-bold"
+          numberOfLines={2}
+        >
+          {title}
+        </AppText>
+      </View>
+    </View>
+  );
+}
+
+type DentalServiceIconId =
+  | 'extraction' | 'wisdom-teeth' | 'minor-surgery' | 'periodontics'
+  | 'implant' | 'bone-graft' | 'sinus-lift' | 'surgery-complications'
+  | 'crowns' | 'bridges' | 'veneers' | 'implant-prosthetics'
+  | 'rehab-cosmetic' | 'root-canal' | 'root-retreatment'
+  | 'broken-instrument' | 'perforation' | 'root-complications'
+  | 'apical-surgery' | 'dental-checkup' | 'dental-filling'
+  | 'dental-cleaning' | 'teeth-whitening' | 'pediatric-dentistry'
+  | 'dentures' | 'dental-emergency';
+
+const dentalServiceIconIds: readonly DentalServiceIconId[] = [
+  'extraction', 'wisdom-teeth', 'minor-surgery', 'periodontics',
+  'implant', 'bone-graft', 'sinus-lift', 'surgery-complications',
+  'crowns', 'bridges', 'veneers', 'implant-prosthetics',
+  'rehab-cosmetic', 'root-canal', 'root-retreatment',
+  'broken-instrument', 'perforation', 'root-complications',
+  'apical-surgery', 'dental-checkup', 'dental-filling',
+  'dental-cleaning', 'teeth-whitening', 'pediatric-dentistry',
+  'dentures', 'dental-emergency',
+] as const;
+
+interface ServiceIconProps {
+  serviceId: string;
+  size?: number;
+  color?: string;
+}
+
+const TOOTH = 'M14 8C19 5 22 9 24 9s5-4 10-1c5 3 4 9 2 15l-3 14c-.6 3-3.8 3-4.7 0l-3.2-9c-.4-1.2-1.8-1.2-2.2 0l-3.2 9c-1 3-4.1 3-4.7 0l-3-14c-2-6-3-12 2-15Z';
+
+function ServiceIcon({ serviceId, size = 28, color }: ServiceIconProps) {
+  const { colors } = useAppTheme();
+  const stroke = color ?? colors.action.primary;
+  const soft = colors.action.subtle;
+  const contrast = colors.text.secondary;
+  const alert = colors.tone.warning.text;
+  // Don't mislabel an unknown backend service with an unrelated dental procedure.
+  // New codes need an explicit icon in the registry and a corresponding test case.
+  const known = dentalServiceIconIds.includes(serviceId as DentalServiceIconId);
+  if (!known) {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 48 48" fill="none" accessible={false}>
+        <Circle cx={24} cy={24} r={18} stroke={contrast} strokeWidth={2} />
+        <Path
+          d="M18 19c0-8 12-8 12 0 0 4-6 4-6 9"
+          stroke={contrast}
+          strokeWidth={2.4}
+          strokeLinecap="round"
+        />
+        <Circle cx={24} cy={34} r={1.6} fill={contrast} />
+      </Svg>
+    );
+  }
+  const icon = serviceId as DentalServiceIconId;
+
+  const hasStandardTooth = !([
+    'wisdom-teeth', 'implant', 'bone-graft', 'sinus-lift',
+    'bridges', 'implant-prosthetics', 'rehab-cosmetic', 'dentures',
+  ] as string[]).includes(icon);
+
+  const detail = (() => {
+    switch (icon) {
+      case 'extraction':
+        return <G stroke={stroke} strokeWidth={2.2} fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M25 21 41 5m-9 0h9v9" /><Path d="m16 19 6 6" stroke={contrast} />
+        </G>;
+      case 'wisdom-teeth':
+        return <G fill={soft} stroke={stroke} strokeWidth={1.8} strokeLinejoin="round">
+          <Path d={TOOTH} transform="translate(-8 0) scale(.88)" />
+          <Path d={TOOTH} transform="translate(16 7) scale(.65)" />
+          <Circle cx={38} cy={12} r={3} fill="none" stroke={contrast} strokeDasharray="2 2" />
+        </G>;
+      case 'minor-surgery':
+        return <G stroke={stroke} strokeWidth={2.2} strokeLinecap="round" fill="none">
+          <Path d="m5 36 30-30 6 6-30 30m16-28 6 6" /><Path d="M6 30 15 40" stroke={contrast} strokeDasharray="2 3" />
+        </G>;
+      case 'periodontics':
+        return <G fill="none" strokeLinecap="round">
+          <Path d="M9 20q6-5 15 0t15 0" stroke={alert} strokeWidth={3} />
+          <Path d="M12 25c7-3 16-3 24 0" stroke={stroke} strokeWidth={1.6} strokeDasharray="2 2" />
+        </G>;
+      case 'implant':
+        return <G stroke={stroke} strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <Path d="M14 11q10-12 20 0l-3 10H17Z" fill={soft} strokeWidth={2} />
+          <Path d="M24 21v19m-5-16 10 4m-10 1 10 4m-10 1 10 4m-10-14v13m10-13v13" strokeWidth={2} />
+        </G>;
+      case 'bone-graft':
+        return <G stroke={stroke} strokeWidth={2} fill="none" strokeLinecap="round">
+          <Path d="M6 29q16-10 36 0l-2 10q-16-5-32 0Z" fill={soft} />
+          <Circle cx={16} cy={30} r={2} /><Circle cx={24} cy={32} r={2} /><Circle cx={32} cy={30} r={2} />
+          <Path d="M24 7v13m-6-7h12" />
+        </G>;
+      case 'sinus-lift':
+        return <G stroke={stroke} strokeWidth={2} fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M5 19q19-24 38 0M9 28q15-12 30 0" /><Path d="M24 39V18m-7 7 7-7 7 7" /><Path d="M11 32q13-5 26 0" stroke={contrast} />
+        </G>;
+      case 'surgery-complications':
+        return <G stroke={alert} strokeWidth={2} strokeLinejoin="round" fill={soft}>
+          <Path d="M34 23 45 41H23Z" /><Path d="M34 29v5" strokeLinecap="round" /><Circle cx={34} cy={37} r={1} fill={alert} />
+        </G>;
+      case 'crowns':
+        return <G stroke={stroke} strokeWidth={2} strokeLinejoin="round" fill="none">
+          <Path d="M11 18 9 8l9 4 6-8 6 8 9-4-2 10Z" fill={soft} /><Path d="M12 21h24" />
+        </G>;
+      case 'bridges':
+        return <G stroke={stroke} strokeWidth={1.9} strokeLinejoin="round" fill={soft}>
+          <Path d="M8 14q5-6 10 0l-2 23q-3 4-5 0Z" /><Path d="M19 14q5-6 10 0l-2 23q-3 4-5 0Z" />
+          <Path d="M30 14q5-6 10 0l-2 23q-3 4-5 0Z" /><Path d="M9 13h30" stroke={contrast} strokeWidth={2.3} />
+        </G>;
+      case 'veneers':
+        return <G stroke={stroke} strokeWidth={2} fill="none">
+          <Path d="M19 12q10-3 15 1l-2 17-8 8-5-10Z" fill={soft} />
+          <Path d="m33 5 2 5 5 2-5 2-2 5-2-5-5-2 5-2Z" fill={soft} strokeWidth={1.5} />
+        </G>;
+      case 'implant-prosthetics':
+        return <G stroke={stroke} strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <Path d="M12 14 10 7l8 3 6-7 6 7 8-3-2 7Z" fill={soft} strokeWidth={2} />
+          <Path d="M13 17h22m-11 0v23m-7-19 14 5m-14 0 14 5m-14 0 14 5" strokeWidth={2} />
+        </G>;
+      case 'rehab-cosmetic':
+        return <G stroke={stroke} fill={soft} strokeLinejoin="round" strokeWidth={1.8}>
+          <Path d={TOOTH} transform="translate(-5 9) scale(.8)" />
+          <Path d={TOOTH} transform="translate(14 9) scale(.8)" />
+          <Path d="m24 2 2 5 5 2-5 2-2 5-2-5-5-2 5-2Z" />
+        </G>;
+      case 'root-canal':
+        return <G stroke={stroke} strokeWidth={2} strokeLinecap="round" fill="none">
+          <Path d="M19 17v12l-2 10m12-22v12l2 10" /><Circle cx={19} cy={17} r={1.8} fill={stroke} /><Circle cx={29} cy={17} r={1.8} fill={stroke} />
+        </G>;
+      case 'root-retreatment':
+        return <G stroke={stroke} strokeWidth={2} fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M21 15v17l-3 7m9-24v17l3 7" /><Path d="M35 15a12 12 0 0 0-21-4m0 0v-7m0 7h7" stroke={contrast} />
+        </G>;
+      case 'broken-instrument':
+        return <G stroke={stroke} strokeWidth={2} strokeLinecap="round" fill="none">
+          <Path d="M22 13v11m0 5v11m0-16 3 3-3 2m7-16v13l-3 3" />
+          <Path d="M13 28h9" stroke={alert} strokeWidth={2.5} />
+        </G>;
+      case 'perforation':
+        return <G stroke={stroke} strokeWidth={2} fill="none" strokeLinecap="round">
+          <Path d="M20 15v21m8-21v21" /><Circle cx={33} cy={30} r={5} stroke={alert} strokeWidth={2.5} />
+          <Path d="m36 30 6-3" stroke={alert} />
+        </G>;
+      case 'root-complications':
+        return <G stroke={stroke} strokeLinecap="round" fill="none">
+          <Path d="M20 16v21m8-21v21" strokeWidth={2} />
+          <Circle cx={20} cy={39} r={3.5} stroke={alert} strokeWidth={2} />
+          <Path d="M36 6v7" stroke={alert} strokeWidth={2.5} /><Circle cx={36} cy={17} r={1.3} fill={alert} />
+        </G>;
+      case 'apical-surgery':
+        return <G stroke={stroke} strokeWidth={2} fill="none" strokeLinecap="round">
+          <Path d="M20 15v19m8-19v19" /><Path d="M8 36h31" stroke={alert} strokeWidth={2.5} strokeDasharray="3 2" />
+          <Path d="M35 31 43 26m-8 5 8 5" />
+        </G>;
+      case 'dental-checkup':
+        return <G stroke={stroke} strokeWidth={2} fill="none">
+          <Circle cx={31} cy={26} r={9} fill={soft} /><Path d="m37 33 8 8" strokeWidth={2.8} strokeLinecap="round" />
+        </G>;
+      case 'dental-filling':
+        return <G stroke={stroke} strokeWidth={2} strokeLinejoin="round">
+          <Path d="M18 13q6-5 12 0l1 8-7 4-7-4Z" fill={stroke} opacity={0.25} />
+          <Path d="M19 17h10" fill="none" />
+        </G>;
+      case 'dental-cleaning':
+        return <G stroke={stroke} strokeWidth={2} fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M29 8 43 22m-11-1 5 5m-4-12 7 7M22 26l7-7" />
+          <Path d="M12 27h8m-5-4h8" stroke={contrast} strokeWidth={1.4} />
+          <Circle cx={37} cy={8} r={2} fill={soft} />
+        </G>;
+      case 'teeth-whitening':
+        return <G fill={soft} stroke={stroke} strokeWidth={1.8} strokeLinejoin="round">
+          <Path d="m35 3 2 7 7 2-7 2-2 7-2-7-7-2 7-2Z" />
+          <Path d="m11 23 2 4 4 2-4 2-2 4-2-4-4-2 4-2Z" />
+        </G>;
+      case 'pediatric-dentistry':
+        return <G stroke={stroke} fill={soft} strokeWidth={1.8} strokeLinejoin="round">
+          <Path d={TOOTH} transform="translate(16 21) scale(.48)" />
+          <Path d="M35 4v9m-4-4h8" strokeLinecap="round" />
+        </G>;
+      case 'dentures':
+        return <G stroke={stroke} strokeLinejoin="round" strokeWidth={2} fill={soft}>
+          <Path d="M6 22q18-26 36 0l-3 6q-15-15-30 0Z" />
+          <Path d="M10 31q14 14 28 0l-2 7q-12 7-24 0Z" />
+          <Path d="M16 15v9m8-11v11m8-9v9M19 32v7m10-7v7" strokeWidth={1.2} />
+        </G>;
+      case 'dental-emergency':
+        return <G stroke={alert} strokeWidth={2} strokeLinejoin="round" fill={alert}>
+          <Path d="M31 4 22 23h8l-8 19 20-24H32Z" />
+        </G>;
+    }
+  })();
+
+  return (
+    <Svg width={size} height={size} viewBox="0 0 48 48" fill="none" accessible={false}>
+      {hasStandardTooth ? (
+        <Path d={TOOTH} stroke={stroke} strokeWidth={2} strokeLinejoin="round" fill={soft} />
+      ) : null}
+      {detail}
+    </Svg>
+  );
+}
+
+
+// Local discovery utilities.
+type ScientificGrade = 'A' | 'B' | 'C' | 'D' | 'F' | 'pending';
+
+type FinancialGrade = 'A' | 'B' | 'C' | 'D';
+
+type ProtectionGrade = FinancialGrade | null;
+
+interface MockProviderClassificationFixture {
+  scientific: ScientificGrade;
+  pricing: FinancialGrade | null;
+  protection: ProtectionGrade;
+}
+
+const fixtures: Record<string, MockProviderClassificationFixture> = {
+  'provider-layan': {
+    scientific: 'A',
+    pricing: 'B',
+    protection: 'A',
+  },
+  'provider-omar': { scientific: 'B', pricing: 'B', protection: null },
+  'provider-karim': { scientific: 'C', pricing: 'D', protection: 'D' },
+  'provider-rima': { scientific: 'A', pricing: 'C', protection: 'A' },
+  'provider-rama': { scientific: 'B', pricing: 'C', protection: 'C' },
+  'provider-yazan': { scientific: 'D', pricing: 'D', protection: null },
+  'provider-rana': { scientific: 'pending', pricing: null, protection: null },
+  'provider-nour-hassan': { scientific: 'B', pricing: 'B', protection: 'B' },
+  'provider-nour': { scientific: 'B', pricing: 'B', protection: null },
+  'provider-samer': { scientific: 'B', pricing: 'C', protection: 'C' },
+  'provider-hala': { scientific: 'A', pricing: 'B', protection: 'B' },
+  'provider-majed': {
+    scientific: 'A',
+    pricing: 'C',
+    protection: 'A',
+  },
+  'provider-dima': { scientific: 'B', pricing: 'C', protection: 'B' },
+  'provider-fadi': {
+    scientific: 'A',
+    pricing: 'B',
+    protection: 'A',
+  },
+  'provider-rasha': { scientific: 'C', pricing: 'C', protection: null },
+  'provider-tarek': { scientific: 'C', pricing: 'D', protection: 'D' },
+  'provider-lina': { scientific: 'B', pricing: 'B', protection: 'B' },
+  'provider-bassam': { scientific: 'D', pricing: 'D', protection: null },
+  'provider-salwa': { scientific: 'B', pricing: 'C', protection: 'C' },
+  'provider-anas': { scientific: 'C', pricing: 'C', protection: null },
+};
+
+const scientificLabels: Record<ScientificGrade, string> = {
+  A: 'أداء سريري مرجعي',
+  B: 'أداء سريري متقدم',
+  C: 'أداء سريري معياري',
+  D: 'أداء ضمن نطاق محافظ',
+  F: 'لا يستوفي شروط المجال أو الفرع',
+  pending: 'الأداء قيد التقييم',
+};
+
+const pricingLabels: Record<FinancialGrade, string> = {
+  A: 'فئة سعرية عليا',
+  B: 'فئة سعرية متقدمة',
+  C: 'فئة سعرية متوسطة',
+  D: 'فئة سعرية اقتصادية',
+};
+
+const protectionLabels: Record<FinancialGrade, string> = {
+  A: 'حماية موسّعة',
+  B: 'حماية مرتفعة',
+  C: 'حماية أساسية',
+  D: 'حماية محدودة',
+};
+
+type DoctorClassificationView = {
+  providerId: string;
+  serviceCode: string | null;
+  branch: string;
+  scientific: ScientificGrade;
+  scientificLabel: string;
+  pricing: FinancialGrade | null;
+  pricingLabel: string;
+  protection: ProtectionGrade;
+  protectionLabel: string;
+  rating: number | null;
+  reviews: number;
+  priceLabel: string;
+  verified: false;
+};
+
+const order: Record<FinancialGrade, number> = { A: 0, B: 1, C: 2, D: 3 };
+
+function getDoctorClassification(
+  provider: MockProvider,
+  serviceCode: string | null = null,
+): DoctorClassificationView {
+  // A doctor being in the catalog does not verify a classification or protection.
+  const source = fixtures[provider.id];
+  // UI mock categories are attached to the doctor and remain identical
+  // in search, service results, comparison, and profile views.
+  const scientific: ScientificGrade = source?.scientific ?? 'pending';
+  const scientificAllowsPricing = scientific !== 'pending' && scientific !== 'F';
+  const pricing: FinancialGrade | null =
+    scientificAllowsPricing && source?.pricing && order[source.pricing] >= order[scientific]
+      ? source.pricing
+      : null;
+  const protection: ProtectionGrade =
+    pricing &&
+    provider.protectionActive &&
+    source?.protection &&
+    order[source.protection] <= order[pricing]
+      ? source.protection
+      : null;
+
+  return {
+    providerId: provider.id,
+    serviceCode,
+    branch: provider.branch,
+    scientific,
+    scientificLabel: scientificLabels[scientific],
+    pricing,
+    pricingLabel: pricing ? pricingLabels[pricing] : 'الفئة السعرية غير محددة',
+    protection,
+    protectionLabel: protection ? protectionLabels[protection] : 'الحماية غير مفعّلة',
+    rating: provider.reviews > 0 ? provider.rating : null,
+    reviews: provider.reviews,
+    priceLabel: serviceCode
+      ? (provider.prices[serviceCode]?.displayLabel ?? 'السعر بعد الفحص')
+      : 'حدد الخدمة لعرض سعرها',
+    verified: false,
+  };
+}
+
+type ProviderEligibility = 'verified' | 'pending' | 'ineligible';
+
+type ProviderEvidenceStatus = 'verified' | 'pending' | 'unavailable';
+
+type ProviderDisplayOrigin = 'demo' | 'backend';
+
+interface ProviderPresentationFacts {
+  providerId: string;
+  branchId: string | null;
+  branchName: string;
+  serviceCode: string;
+  domainCode: string | null;
+  origin: ProviderDisplayOrigin;
+  eligibility: ProviderEligibility;
+  evidenceStatus: ProviderEvidenceStatus;
+  verifiedAt: string | null;
+  lastUpdatedLabel: string | null;
+  distanceKm: number | null;
+  scientific: ScientificGrade | null;
+  scientificLabel: string;
+  pricing: FinancialGrade | null;
+  pricingLabel: string;
+  protection: FinancialGrade | null;
+  protectionLabel: string;
+  rating: number | null;
+  verifiedVisitCount: number | null;
+}
+
+function getMockProviderPresentation(
+  provider: MockProvider,
+  serviceCode: string,
+): ProviderPresentationFacts | null {
+  if (!provider.serviceCodes.includes(serviceCode)) return null;
+  const facts = getDoctorClassification(provider, serviceCode);
+  return {
+    providerId: provider.id,
+    branchId: null, // Mock has no stable facility identity.
+    branchName: provider.branch,
+    serviceCode,
+    domainCode: null, // Await authoritative domain/service mapping from backend.
+    origin: 'demo',
+    eligibility: 'pending',
+    evidenceStatus: 'unavailable',
+    verifiedAt: null,
+    lastUpdatedLabel: provider.assessmentFreshnessLabel,
+    distanceKm: getMockProviderDistanceKm(provider),
+    scientific: facts.scientific,
+    scientificLabel: facts.scientificLabel,
+    pricing: facts.pricing,
+    pricingLabel: facts.pricing ? facts.pricingLabel : 'غير محددة',
+    protection: facts.protection,
+    protectionLabel: facts.protection ? facts.protectionLabel : 'غير مفعّلة بالنموذج',
+    rating: provider.reviews ? provider.rating : null,
+    verifiedVisitCount: null, // Fixture review count is NOT a verified-visit count.
+  };
+}
+
+function getEligibilityDisplay(facts: ProviderPresentationFacts): string {
+  if (facts.origin === 'demo') return 'الخدمة متوفرة لدى الطبيب';
+  if (facts.eligibility === 'verified') return 'مؤهل لهذه الخدمة والفرع';
+  if (facts.eligibility === 'ineligible') return 'غير مؤهل لهذه الخدمة والفرع';
+  return 'الأهلية قيد المراجعة';
+}
+
+function getVerificationDisplay(facts: ProviderPresentationFacts): string {
+  if (facts.origin === 'demo') return facts.lastUpdatedLabel ?? 'بيانات تجريبية';
+  return facts.verifiedAt && facts.evidenceStatus === 'verified'
+    ? 'آخر تحقق: ' + facts.verifiedAt
+    : 'قيد التحديث';
+}
+
 
 // Local training fixtures and their helpers.
 interface MockProviderAvailability {

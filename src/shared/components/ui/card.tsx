@@ -1,7 +1,13 @@
 import type { PropsWithChildren } from 'react';
 import { View, type ViewProps } from 'react-native';
 
-import { cn } from '@/shared/utils/cn';
+// Local styling and direction utilities.
+function cn(...classes: (string | false | null | undefined)[]): string {
+  return classes.filter(Boolean).join(' ');
+}
+
+
+
 
 type CardTone = 'default' | 'subtle' | 'selected';
 

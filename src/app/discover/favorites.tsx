@@ -1,16 +1,631 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { useState, useEffect } from 'react';
+import { Pressable, ScrollView, View, Share } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ProviderAvatar } from '@/shared/components/discovery/provider-avatar';
-import { DoctorClassificationChips } from '@/shared/components/discovery/doctor-classification-chips';
-import { DiscoveryHeader } from '@/shared/components/discovery/pen-discovery-ui';
-import { ProviderComparisonBar } from '@/shared/components/discovery/provider-comparison-bar';
+
+
+
+
 
 
 import { useDoctorFavorites } from '@/shared/state/doctor-favorites-provider';
 import { AppIcon, AppText, Button, EmptyState, Screen } from '@/shared/components/ui';
+import { Avatar, Chip, Button as NavigationHeroButton } from 'heroui-native';
+
+import Animated, { useSharedValue, withTiming, Easing, ReduceMotion, useAnimatedStyle } from 'react-native-reanimated';
+import { theme } from '@/shared/theme';
+import { useAppTheme } from '@/shared/theme/use-app-theme';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
+
+type OutlineIconName =
+  | 'user-round'
+  | 'mars'
+  | 'venus'
+  | 'calendar-days'
+  | 'camera'
+  | 'images'
+  | 'file'
+  | 'pencil'
+  | 'arrow-right'
+  | 'map-pin';
+
+function OutlineIcon({
+  name,
+  size = 24,
+  color = 'currentColor',
+  strokeWidth = 2,
+}: {
+  name: OutlineIconName;
+  size?: number;
+  color?: string;
+  strokeWidth?: number;
+}) {
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {name === 'user-round' ? (
+        <>
+          <Circle cx={12} cy={8} r={5} />
+          <Path d="M20 21a8 8 0 0 0-16 0" />
+        </>
+      ) : name === 'mars' ? (
+        <>
+          <Path d="M16 3h5v5" />
+          <Path d="m21 3-6.75 6.75" />
+          <Circle cx={10} cy={14} r={6} />
+        </>
+      ) : name === 'venus' ? (
+        <>
+          <Path d="M12 15v7" />
+          <Path d="M9 19h6" />
+          <Circle cx={12} cy={9} r={6} />
+        </>
+      ) : name === 'calendar-days' ? (
+        <>
+          <Rect x={3} y={3} width={18} height={18} rx={2} />
+          <Path d="M8 2v4M16 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01" />
+        </>
+      ) : name === 'arrow-right' ? (
+        <Path d="M5 12h14m-7-7 7 7-7 7" />
+      ) : name === 'map-pin' ? (
+        <>
+          <Path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
+          <Circle cx={12} cy={10} r={2} />
+        </>
+      ) : name === 'camera' ? (
+        <>
+          <Path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z" />
+          <Circle cx={12} cy={13} r={3} />
+        </>
+      ) : name === 'images' ? (
+        <>
+          <Rect x={8} y={8} width={13} height={13} rx={2} />
+          <Path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
+          <Circle cx={15} cy={13} r={1} />
+          <Path d="m9 20 4-4 2 2 2-2 4 4" />
+        </>
+      ) : name === 'file' ? (
+        <>
+          <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <Path d="M14 2v6h6M8 13h8M8 17h8" />
+        </>
+      ) : (
+        <>
+          <Path d="m16 5 3 3M4 20l4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11z" />
+        </>
+      )}
+    </Svg>
+  );
+}
+
+function AuthBackButton({
+  onPress,
+  label = 'رجوع',
+}: {
+  onPress: () => void;
+  label?: string;
+}) {
+  const { colors } = useAppTheme();
+  return (
+    <NavigationHeroButton
+      variant="ghost"
+      size="sm"
+      className="h-11 w-11 items-center justify-center rounded-[13px] bg-action-subtle p-0"
+      onPress={onPress}
+      accessibilityLabel={label}
+    >
+      <OutlineIcon name="arrow-right" size={24} color={colors.action.primary} />
+    </NavigationHeroButton>
+  );
+}
+
+
+type ScientificGrade = 'A' | 'B' | 'C' | 'D' | 'F' | 'pending';
+
+type FinancialGrade = 'A' | 'B' | 'C' | 'D';
+
+type ProtectionGrade = FinancialGrade | null;
+
+interface MockProviderClassificationFixture {
+  scientific: ScientificGrade;
+  pricing: FinancialGrade | null;
+  protection: ProtectionGrade;
+}
+
+const fixtures: Record<string, MockProviderClassificationFixture> = {
+  'provider-layan': {
+    scientific: 'A',
+    pricing: 'B',
+    protection: 'A',
+  },
+  'provider-omar': { scientific: 'B', pricing: 'B', protection: null },
+  'provider-karim': { scientific: 'C', pricing: 'D', protection: 'D' },
+  'provider-rima': { scientific: 'A', pricing: 'C', protection: 'A' },
+  'provider-rama': { scientific: 'B', pricing: 'C', protection: 'C' },
+  'provider-yazan': { scientific: 'D', pricing: 'D', protection: null },
+  'provider-rana': { scientific: 'pending', pricing: null, protection: null },
+  'provider-nour-hassan': { scientific: 'B', pricing: 'B', protection: 'B' },
+  'provider-nour': { scientific: 'B', pricing: 'B', protection: null },
+  'provider-samer': { scientific: 'B', pricing: 'C', protection: 'C' },
+  'provider-hala': { scientific: 'A', pricing: 'B', protection: 'B' },
+  'provider-majed': {
+    scientific: 'A',
+    pricing: 'C',
+    protection: 'A',
+  },
+  'provider-dima': { scientific: 'B', pricing: 'C', protection: 'B' },
+  'provider-fadi': {
+    scientific: 'A',
+    pricing: 'B',
+    protection: 'A',
+  },
+  'provider-rasha': { scientific: 'C', pricing: 'C', protection: null },
+  'provider-tarek': { scientific: 'C', pricing: 'D', protection: 'D' },
+  'provider-lina': { scientific: 'B', pricing: 'B', protection: 'B' },
+  'provider-bassam': { scientific: 'D', pricing: 'D', protection: null },
+  'provider-salwa': { scientific: 'B', pricing: 'C', protection: 'C' },
+  'provider-anas': { scientific: 'C', pricing: 'C', protection: null },
+};
+
+const scientificLabels: Record<ScientificGrade, string> = {
+  A: 'أداء سريري مرجعي',
+  B: 'أداء سريري متقدم',
+  C: 'أداء سريري معياري',
+  D: 'أداء ضمن نطاق محافظ',
+  F: 'لا يستوفي شروط المجال أو الفرع',
+  pending: 'الأداء قيد التقييم',
+};
+
+const pricingLabels: Record<FinancialGrade, string> = {
+  A: 'فئة سعرية عليا',
+  B: 'فئة سعرية متقدمة',
+  C: 'فئة سعرية متوسطة',
+  D: 'فئة سعرية اقتصادية',
+};
+
+const protectionLabels: Record<FinancialGrade, string> = {
+  A: 'حماية موسّعة',
+  B: 'حماية مرتفعة',
+  C: 'حماية أساسية',
+  D: 'حماية محدودة',
+};
+
+type DoctorClassificationView = {
+  providerId: string;
+  serviceCode: string | null;
+  branch: string;
+  scientific: ScientificGrade;
+  scientificLabel: string;
+  pricing: FinancialGrade | null;
+  pricingLabel: string;
+  protection: ProtectionGrade;
+  protectionLabel: string;
+  rating: number | null;
+  reviews: number;
+  priceLabel: string;
+  verified: false;
+};
+
+const order: Record<FinancialGrade, number> = { A: 0, B: 1, C: 2, D: 3 };
+
+function getDoctorClassification(
+  provider: MockProvider,
+  serviceCode: string | null = null,
+): DoctorClassificationView {
+  // A doctor being in the catalog does not verify a classification or protection.
+  const source = fixtures[provider.id];
+  // UI mock categories are attached to the doctor and remain identical
+  // in search, service results, comparison, and profile views.
+  const scientific: ScientificGrade = source?.scientific ?? 'pending';
+  const scientificAllowsPricing = scientific !== 'pending' && scientific !== 'F';
+  const pricing: FinancialGrade | null =
+    scientificAllowsPricing && source?.pricing && order[source.pricing] >= order[scientific]
+      ? source.pricing
+      : null;
+  const protection: ProtectionGrade =
+    pricing &&
+    provider.protectionActive &&
+    source?.protection &&
+    order[source.protection] <= order[pricing]
+      ? source.protection
+      : null;
+
+  return {
+    providerId: provider.id,
+    serviceCode,
+    branch: provider.branch,
+    scientific,
+    scientificLabel: scientificLabels[scientific],
+    pricing,
+    pricingLabel: pricing ? pricingLabels[pricing] : 'الفئة السعرية غير محددة',
+    protection,
+    protectionLabel: protection ? protectionLabels[protection] : 'الحماية غير مفعّلة',
+    rating: provider.reviews > 0 ? provider.rating : null,
+    reviews: provider.reviews,
+    priceLabel: serviceCode
+      ? (provider.prices[serviceCode]?.displayLabel ?? 'السعر بعد الفحص')
+      : 'حدد الخدمة لعرض سعرها',
+    verified: false,
+  };
+}
+
+type DoctorBadgeCategory = 'scientific' | 'pricing' | 'protection';
+
+type DoctorBadgeGrade = ScientificGrade | FinancialGrade;
+
+type DoctorCategoryBadge = {
+  key: DoctorBadgeCategory;
+  grade: DoctorBadgeGrade;
+  label: string;
+};
+
+function getDoctorCategoryBadges(provider: MockProvider): DoctorCategoryBadge[] {
+  const facts = getDoctorClassification(provider);
+  const badges: DoctorCategoryBadge[] = [
+    {
+      key: 'scientific',
+      grade: facts.scientific,
+      label: facts.scientificLabel,
+    },
+  ];
+  if (facts.pricing) {
+    badges.push({ key: 'pricing', grade: facts.pricing, label: facts.pricingLabel });
+  }
+  if (facts.protection) {
+    badges.push({ key: 'protection', grade: facts.protection, label: facts.protectionLabel });
+  }
+  return badges;
+}
+
+const categoryColors: Record<DoctorBadgeCategory, 'accent' | 'default' | 'success'> = {
+  scientific: 'accent',
+  pricing: 'default',
+  protection: 'success',
+};
+
+function DoctorClassificationChips({
+  provider,
+  compact = false,
+}: {
+  provider: MockProvider;
+  compact?: boolean;
+}) {
+  return (
+    <View className="flex-row-reverse flex-wrap items-center gap-1.5">
+      {getDoctorCategoryBadges(provider).map((badge) => (
+        <Chip
+          key={badge.key}
+          size="sm"
+          variant="soft"
+          color={categoryColors[badge.key]}
+          className={
+            compact ? 'min-h-[25px] rounded-full px-2' : 'min-h-[29px] rounded-full px-2.5'
+          }
+          accessible
+          accessibilityRole="text"
+          accessibilityLabel={badge.label}
+        >
+          <Chip.Label className="font-ui-semibold text-type-caption">{badge.label}</Chip.Label>
+        </Chip>
+      ))}
+    </View>
+  );
+}
+
+type AppDirection = 'rtl' | 'ltr';
+
+type AppDirectionValue = {
+  direction: AppDirection;
+  isRTL: boolean;
+  rowClassName: 'flex-row-reverse' | 'flex-row';
+  rowReverseClassName: 'flex-row' | 'flex-row-reverse';
+  startClassName: 'self-end' | 'self-start';
+  endClassName: 'self-start' | 'self-end';
+  textAlign: 'right' | 'left';
+  writingDirection: AppDirection;
+};
+
+const rtl: AppDirectionValue = {
+  direction: 'rtl',
+  isRTL: true,
+  rowClassName: 'flex-row-reverse',
+  rowReverseClassName: 'flex-row',
+  startClassName: 'self-end',
+  endClassName: 'self-start',
+  textAlign: 'right',
+  writingDirection: 'rtl',
+};
+
+function useAppDirection(): AppDirectionValue {
+  return rtl;
+}
+
+function cn(...classes: (string | false | null | undefined)[]): string {
+  return classes.filter(Boolean).join(' ');
+}
+
+function DiscoveryHeader({
+  title,
+  subtitle,
+  showBack = true,
+  showSearchAction = false,
+  showShareAction = false,
+  showFavoriteAction = false,
+  showFilterAction = false,
+  onFilterPress,
+  onBackPress,
+  shareMessage,
+}: {
+  title: string;
+  subtitle?: string;
+  showBack?: boolean;
+  showSearchAction?: boolean;
+  showShareAction?: boolean;
+  showFavoriteAction?: boolean;
+  showFilterAction?: boolean;
+  onFilterPress?: () => void;
+  onBackPress?: () => void;
+  shareMessage?: string;
+}) {
+  const router = useRouter();
+  const { rowClassName } = useAppDirection();
+  // A presentation-only toggle while there is no favorites persistence contract.
+  const [favorite, setFavorite] = useState(false);
+
+  return (
+    <View
+      className={cn(
+        'mx-auto h-16 w-full max-w-[430px] items-center justify-between px-4',
+        (showShareAction || showFavoriteAction || showFilterAction) &&
+          'border-b border-border-subtle bg-surface-default',
+        rowClassName,
+      )}
+    >
+      <AuthBackButton
+        onPress={() => {
+          if (!showBack) return router.replace('/(tabs)/home');
+          if (onBackPress) return onBackPress();
+          if (router.canGoBack()) return router.back();
+          return router.replace('/discover');
+        }}
+      />
+
+      <View className="min-w-0 flex-1 items-center px-2">
+        <AppText
+          align="center"
+          className="w-full font-ui-bold"
+          numberOfLines={1}
+          variant="heading-3"
+        >
+          {title}
+        </AppText>
+        {subtitle ? (
+          <AppText align="center" className="text-content-secondary" variant="caption">
+            {subtitle}
+          </AppText>
+        ) : null}
+      </View>
+
+      {showShareAction ? (
+        <Pressable
+          accessibilityLabel="مشاركة ملف الطبيب"
+          accessibilityRole="button"
+          className="h-11 w-11 items-center justify-center rounded-full bg-action-subtle"
+          onPress={() => {
+            void Share.share({ message: shareMessage ?? title });
+          }}
+        >
+          <AppIcon
+            name={{ ios: 'square.and.arrow.up', android: 'share', web: 'share' }}
+            size={19}
+            tone="action"
+          />
+        </Pressable>
+      ) : showFavoriteAction ? (
+        <Pressable
+          accessibilityLabel={
+            favorite ? 'إلغاء تحديد الخدمة كمفضلة مؤقتاً' : 'تحديد الخدمة كمفضلة مؤقتاً'
+          }
+          accessibilityRole="button"
+          accessibilityState={{ selected: favorite }}
+          className="h-11 w-11 items-center justify-center rounded-full bg-action-subtle"
+          onPress={() => setFavorite((current) => !current)}
+        >
+          <AppIcon
+            name={
+              favorite
+                ? { ios: 'heart.fill', android: 'favorite', web: 'favorite' }
+                : { ios: 'heart', android: 'favorite_border', web: 'favorite_border' }
+            }
+            size={21}
+            tone="action"
+          />
+        </Pressable>
+      ) : showFilterAction ? (
+        <Pressable
+          accessibilityLabel="تصفية النتائج"
+          accessibilityRole="button"
+          className="h-11 w-11 items-center justify-center rounded-full bg-action-subtle"
+          onPress={onFilterPress}
+        >
+          <AppIcon
+            name={{ ios: 'slider.horizontal.3', android: 'tune', web: 'tune' }}
+            size={21}
+            tone="action"
+          />
+        </Pressable>
+      ) : showSearchAction ? (
+        <Pressable
+          accessibilityLabel="البحث في الخدمات"
+          accessibilityRole="button"
+          className="h-11 w-11 items-center justify-center rounded-full bg-action-subtle"
+          onPress={() => router.push('/discover/search')}
+        >
+          <AppIcon
+            name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
+            size={21}
+            tone="action"
+          />
+        </Pressable>
+      ) : (
+        <View className="h-11 w-11" />
+      )}
+    </View>
+  );
+}
+
+function ProviderAvatar({
+  providerId,
+  imageUrl,
+  initials,
+  size = 52,
+}: {
+  providerId?: string;
+  imageUrl?: string;
+  initials?: string;
+  size?: number;
+}) {
+  const provider = getMockProvider(providerId);
+  const uri = imageUrl ?? provider?.imageUrl;
+  const fallback = initials ?? provider?.initials ?? 'د';
+
+  return (
+    <Avatar
+      color="accent"
+      variant="soft"
+      size="lg"
+      style={{ width: size, height: size }}
+      accessibilityLabel="صورة توضيحية للطبيب"
+    >
+      {uri ? <Avatar.Image source={{ uri }} /> : null}
+      <Avatar.Fallback>{fallback}</Avatar.Fallback>
+    </Avatar>
+  );
+}
+
+function ProviderComparisonBar({
+  count,
+  bottom,
+  onCompare,
+}: {
+  count: number;
+  bottom: number;
+  onCompare: () => void;
+}) {
+  const visible = count > 0;
+  const [lastCount, setLastCount] = useState(count || 1);
+  const reveal = useSharedValue(0);
+
+  // Retain the previous label while the tray fades out.
+  if (count > 0 && count !== lastCount) setLastCount(count);
+
+  useEffect(() => {
+    reveal.value = withTiming(visible ? 1 : 0, {
+      duration: theme.motion.duration.overlay,
+      easing: Easing.out(Easing.cubic),
+      reduceMotion: ReduceMotion.System,
+    });
+  }, [count, reveal, visible]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: reveal.value,
+    transform: [{ translateY: (1 - reveal.value) * 22 }],
+  }));
+
+  const displayedCount = visible ? count : lastCount;
+
+  return (
+    <View
+      pointerEvents={visible ? 'box-none' : 'none'}
+      style={{
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        bottom,
+        height: 72,
+        paddingHorizontal: 16,
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 10,
+      }}
+    >
+      <Animated.View
+        style={[
+          { width: '100%', maxWidth: 398, height: 68, flexGrow: 0, flexShrink: 0 },
+          animatedStyle,
+        ]}
+      >
+        <View
+          className="rounded-[14px] border border-border-subtle bg-surface-default"
+          style={{
+            width: '100%',
+            height: 68,
+            flexDirection: 'row-reverse',
+            alignItems: 'center',
+            paddingHorizontal: 12,
+            gap: 12,
+          }}
+        >
+          <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-end', justifyContent: 'center' }}>
+            <AppText
+              align="right"
+              variant="label"
+              className="font-ui-bold"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+            >
+              أطباء للمقارنة: {displayedCount} من 3
+            </AppText>
+            <AppText
+              align="right"
+              variant="caption"
+              className="text-content-secondary"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+            >
+              {displayedCount === 3 ? 'الحد الأقصى ثلاثة أطباء' : 'اختر طبيبين على الأقل'}
+            </AppText>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="مقارنة الأطباء المحددين"
+            accessibilityState={{ disabled: count < 2 }}
+            disabled={count < 2}
+            onPress={onCompare}
+            className={
+              'items-center justify-center rounded-[10px] ' +
+              (count < 2 ? 'bg-surface-subtle' : 'bg-action-primary')
+            }
+            style={{ width: 108, height: 42, flexGrow: 0, flexShrink: 0 }}
+          >
+            <AppText
+              align="center"
+              numberOfLines={1}
+              variant="label"
+              className={
+                'font-ui-bold ' + (count < 2 ? 'text-content-disabled' : 'text-content-on-action')
+              }
+            >
+              مقارنة
+            </AppText>
+          </Pressable>
+        </View>
+      </Animated.View>
+    </View>
+  );
+}
+
 
 // Local training fixtures and their helpers.
 interface MockProviderAvailability {

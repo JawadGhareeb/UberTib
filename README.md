@@ -25,12 +25,12 @@ Read `AGENTS.md` and the canonical product documentation before adding a page.
 
 ## Architecture
 
-Single-file page-based architecture: each Expo Router page owns its local types, constants, mock fixtures, utilities, hooks, state and components. Cross-page code belongs in `src/shared`. The old `src/features` and `src/shared/mock` trees have been removed. Static demo fixtures live in the consuming page/component; initial shared state belongs in its owning store. Scenario configuration and shared session mutations live in `src/shared/state/scenario-store.ts`. This teaching variant intentionally permits duplicated static fixtures; production code normally favors a shared source of truth. Keep shared session state and route layouts intact.
+Single-file page-based architecture: each Expo Router page owns its local types, constants, mock fixtures, utilities, hooks, state and components. Shared components, hooks, state, theme and storage remain in `src/shared`. The old `src/features`, `src/shared/mock`, `src/shared/types` and `src/shared/utils` trees have been removed. Inline standalone types and helper functions directly in their consuming files; do not create replacement sidecars. Types owned by an existing shared component or store may remain with that owner. Static demo fixtures live in the consuming page/component; initial shared state belongs in its owning store. Scenario configuration and shared session mutations live in `src/shared/state/scenario-store.ts`. This teaching variant intentionally permits duplicated static fixtures, type declarations and stateless helpers; production code normally favors a shared source of truth. Keep shared session state and route layouts intact.
 
 ```text
 src/
   app/       # Expo Router pages and layouts; page-local logic lives in each route
-  shared/    # Reusable components, hooks, state, types, utilities and theme
+  shared/    # Reusable components, hooks, state, storage and theme
   types/     # Ambient declarations (where applicable)
 ```
 

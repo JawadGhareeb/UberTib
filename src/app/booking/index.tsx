@@ -1,14 +1,631 @@
 import type { MockScenarioDefinition } from '@/shared/state/scenario-store';
-import { cn } from '@/shared/utils/cn';
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+
+import { useRouter, type Href } from 'expo-router';
+import { useState, type PropsWithChildren, type ReactNode } from 'react';
+import { Pressable, ScrollView, View, Image } from 'react-native';
 
 
-import { CareFilterTabs, CareV5Badge, CareV5Card } from '@/shared/components/care/care-v5-ui';
-import { AppHeader } from '@/shared/components/navigation';
-import { AppIcon, AppText, Screen } from '@/shared/components/ui';
+
+
+import { AppIcon, AppText, Screen, ThemeToggle } from '@/shared/components/ui';
 import { useMockScenario } from '@/shared/state/scenario-store';
+import type { AppIconName } from '@/shared/components/ui/app-icon';
+import { SectionTabs } from '@/shared/components/ui/section-tabs';
+import { CompactBadgeLabel } from '@/shared/components/ui/compact-badge-label';
+import { useAppTheme } from '@/shared/theme/use-app-theme';
+import { Button as NavigationHeroButton } from 'heroui-native';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { CenteredActionIcon } from '@/shared/components/ui/centered-action-icon';
+
+interface BrandLogoProps {
+  size?: number;
+  layout?: 'horizontal' | 'stacked';
+  appearance?: 'auto' | 'light' | 'dark';
+}
+
+const lightLogo = require('../../shared/assets/black-logo-header.png');
+
+const darkLogo = require('../../shared/assets/white-logo-header.png');
+
+function BrandLogo({
+  size = 36,
+  layout = 'horizontal',
+  appearance = 'auto',
+}: BrandLogoProps) {
+  const { scheme } = useAppTheme();
+  const useDarkLogo = appearance === 'dark' || (appearance === 'auto' && scheme === 'dark');
+  const width = size * (layout === 'stacked' ? 4 : 3.6);
+  const dimensions = { width, height: width / 2 };
+
+  return (
+    <View accessibilityLabel="UberTib" accessibilityRole="image" style={dimensions}>
+      <Image
+        fadeDuration={0}
+        resizeMode="contain"
+        source={lightLogo}
+        style={[dimensions, { position: 'absolute', opacity: useDarkLogo ? 0 : 1 }]}
+      />
+      <Image
+        fadeDuration={0}
+        resizeMode="contain"
+        source={darkLogo}
+        style={[dimensions, { position: 'absolute', opacity: useDarkLogo ? 1 : 0 }]}
+      />
+    </View>
+  );
+}
+
+type AppDirection = 'rtl' | 'ltr';
+
+type AppDirectionValue = {
+  direction: AppDirection;
+  isRTL: boolean;
+  rowClassName: 'flex-row-reverse' | 'flex-row';
+  rowReverseClassName: 'flex-row' | 'flex-row-reverse';
+  startClassName: 'self-end' | 'self-start';
+  endClassName: 'self-start' | 'self-end';
+  textAlign: 'right' | 'left';
+  writingDirection: AppDirection;
+};
+
+const rtl: AppDirectionValue = {
+  direction: 'rtl',
+  isRTL: true,
+  rowClassName: 'flex-row-reverse',
+  rowReverseClassName: 'flex-row',
+  startClassName: 'self-end',
+  endClassName: 'self-start',
+  textAlign: 'right',
+  writingDirection: 'rtl',
+};
+
+function useAppDirection(): AppDirectionValue {
+  return rtl;
+}
+
+interface AppHeaderProps {
+  title?: string;
+  titleDirection?: 'rtl' | 'ltr';
+  showBack?: boolean;
+  backLabel?: string;
+  showTheme?: boolean;
+  showNotifications?: boolean;
+  /** Contextual action for detail headers only; main-tab positions are fixed. */
+  startContent?: ReactNode;
+  /** Alternative left logo/action slot in detail header only. */
+  endContent?: ReactNode;
+  onBackPress?: () => void;
+  className?: string;
+  variant?: 'detail' | 'primary';
+}
+
+function AppHeader({
+  title,
+  titleDirection = 'rtl',
+  showBack = false,
+  backLabel = 'رجوع',
+  showTheme = false,
+  showNotifications,
+  startContent,
+  endContent,
+  onBackPress,
+  className,
+  variant = 'detail',
+}: AppHeaderProps) {
+  const { rowClassName } = useAppDirection();
+  const primary = variant === 'primary';
+  const notificationsVisible = showNotifications ?? primary;
+  const rightControl = showBack ? (
+    <BackAction alignToStart={false} label={backLabel} onPress={onBackPress} />
+  ) : notificationsVisible ? (
+    <HeaderNotificationButton />
+  ) : (
+    (startContent ?? null)
+  );
+
+  return (
+    <View
+      className={cn(
+        'w-full bg-surface-default',
+        !primary && 'border-b border-border-subtle',
+        className,
+      )}
+    >
+      <View className={cn(rowClassName, 'h-16 w-full items-center px-4')}>
+        <View className="h-16 items-end justify-center" style={{ width: 112 }}>
+          {rightControl}
+        </View>
+
+        <View className="min-w-0 flex-1 items-center justify-center px-1">
+          <AppText
+            align="center"
+            className="w-full"
+            direction={titleDirection}
+            numberOfLines={primary ? 1 : 2}
+            style={{ textAlign: 'center' }}
+            variant="body-strong"
+          >
+            {title ?? (primary ? 'الرئيسية' : '')}
+          </AppText>
+        </View>
+
+        <View className="h-16 items-start justify-center" style={{ width: 112 }}>
+          {!primary && endContent ? (
+            endContent
+          ) : showTheme ? (
+            <ThemeToggle alignToStart={false} />
+          ) : (
+            <BrandLogo size={30} />
+          )}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+type OutlineIconName =
+  | 'user-round'
+  | 'mars'
+  | 'venus'
+  | 'calendar-days'
+  | 'camera'
+  | 'images'
+  | 'file'
+  | 'pencil'
+  | 'arrow-right'
+  | 'map-pin';
+
+function OutlineIcon({
+  name,
+  size = 24,
+  color = 'currentColor',
+  strokeWidth = 2,
+}: {
+  name: OutlineIconName;
+  size?: number;
+  color?: string;
+  strokeWidth?: number;
+}) {
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {name === 'user-round' ? (
+        <>
+          <Circle cx={12} cy={8} r={5} />
+          <Path d="M20 21a8 8 0 0 0-16 0" />
+        </>
+      ) : name === 'mars' ? (
+        <>
+          <Path d="M16 3h5v5" />
+          <Path d="m21 3-6.75 6.75" />
+          <Circle cx={10} cy={14} r={6} />
+        </>
+      ) : name === 'venus' ? (
+        <>
+          <Path d="M12 15v7" />
+          <Path d="M9 19h6" />
+          <Circle cx={12} cy={9} r={6} />
+        </>
+      ) : name === 'calendar-days' ? (
+        <>
+          <Rect x={3} y={3} width={18} height={18} rx={2} />
+          <Path d="M8 2v4M16 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01" />
+        </>
+      ) : name === 'arrow-right' ? (
+        <Path d="M5 12h14m-7-7 7 7-7 7" />
+      ) : name === 'map-pin' ? (
+        <>
+          <Path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
+          <Circle cx={12} cy={10} r={2} />
+        </>
+      ) : name === 'camera' ? (
+        <>
+          <Path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z" />
+          <Circle cx={12} cy={13} r={3} />
+        </>
+      ) : name === 'images' ? (
+        <>
+          <Rect x={8} y={8} width={13} height={13} rx={2} />
+          <Path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
+          <Circle cx={15} cy={13} r={1} />
+          <Path d="m9 20 4-4 2 2 2-2 4 4" />
+        </>
+      ) : name === 'file' ? (
+        <>
+          <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <Path d="M14 2v6h6M8 13h8M8 17h8" />
+        </>
+      ) : (
+        <>
+          <Path d="m16 5 3 3M4 20l4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11z" />
+        </>
+      )}
+    </Svg>
+  );
+}
+
+function AuthBackButton({
+  onPress,
+  label = 'رجوع',
+}: {
+  onPress: () => void;
+  label?: string;
+}) {
+  const { colors } = useAppTheme();
+  return (
+    <NavigationHeroButton
+      variant="ghost"
+      size="sm"
+      className="h-11 w-11 items-center justify-center rounded-[13px] bg-action-subtle p-0"
+      onPress={onPress}
+      accessibilityLabel={label}
+    >
+      <OutlineIcon name="arrow-right" size={24} color={colors.action.primary} />
+    </NavigationHeroButton>
+  );
+}
+
+interface BackActionProps {
+  label?: string;
+  alignToStart?: boolean;
+  className?: string;
+  onPress?: () => void;
+}
+
+function BackAction({
+  label = 'رجوع',
+  alignToStart = true,
+  className,
+  onPress,
+}: BackActionProps) {
+  const router = useRouter();
+  const { startClassName } = useAppDirection();
+  return (
+    <View className={cn(alignToStart && startClassName, className)}>
+      <AuthBackButton
+        label={label}
+        onPress={() => {
+          if (onPress) return onPress();
+          if (router.canGoBack()) router.back();
+          else router.replace('/(tabs)/home');
+        }}
+      />
+    </View>
+  );
+}
+
+interface MockNotification {
+  id: string;
+  title: string;
+  detail: string;
+  timeLabel: string;
+  unread: boolean;
+  href: Href;
+}
+
+const mockNotifications: MockNotification[] = [
+  {
+    id: 'notification-001',
+    title: 'تم تأكيد موعدك',
+    detail: 'فحص الأسنان مع د. ليان يوسف.',
+    timeLabel: '18 تشرين الأول',
+    unread: true,
+    href: '/booking/booking-001' as const,
+  },
+  {
+    id: 'notification-002',
+    title: 'تم تحديث الحالة العلاجية',
+    detail: 'أصبحت مرحلة علاج القنوات هي المرحلة الحالية.',
+    timeLabel: '14 أيلول',
+    unread: true,
+    href: '/care/case-001/timeline' as const,
+  },
+  {
+    id: 'notification-003',
+    title: 'الخطة العلاجية مقبولة',
+    detail: 'يمكنك الرجوع لنسخة الخطة والمبلغ المقبول من حالة العلاج.',
+    timeLabel: '8 سبتمبر',
+    unread: false,
+    href: '/care/case-001/plan' as const,
+  },
+];
+
+function getMockNotificationsForScenario(scenario: MockScenarioDefinition) {
+  const items = [...mockNotifications];
+
+  if (scenario.flags?.emptyNewPatient) return [];
+
+  if (scenario.flags?.bookingAlternative) {
+    items.unshift({
+      id: 'notification-booking-alternative',
+      title: 'العيادة اقترحت موعداً بديلاً',
+      detail: 'طلب الحجز ما زال غير مؤكد ويحتاج قرارك قبل انتهاء المهلة.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/booking/booking-001/alternative' as const,
+    });
+  }
+
+  if (scenario.flags?.bookingAlternativeExpired) {
+    items.unshift({
+      id: 'notification-booking-alternative-expired',
+      title: 'انتهت مهلة الموعد البديل',
+      detail: 'أُغلق طلب الحجز بدون تأكيد وبدون عقوبة عليك.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/booking/booking-001' as const,
+    });
+  }
+
+  if (scenario.flags?.bookingEligibilityReview) {
+    items.unshift({
+      id: 'notification-booking-eligibility-review',
+      title: 'موعدك تحت مراجعة الأهلية',
+      detail: 'لا تتوجه للموعد حتى يكتمل التحقق وتظهر الحالة النهائية.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/booking/booking-001' as const,
+    });
+  }
+
+  if (scenario.flags?.bookingEligibilityRestored) {
+    items.unshift({
+      id: 'notification-booking-eligibility-restored',
+      title: 'تم تأكيد الموعد بعد مراجعة الأهلية',
+      detail: 'اكتمل التحقق وعاد الحجز إلى الحالة المؤكدة.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/booking/booking-001' as const,
+    });
+  }
+
+  if (scenario.flags?.bookingEligibilityCancelled) {
+    items.unshift({
+      id: 'notification-booking-eligibility-cancelled',
+      title: 'أُلغي الموعد بسبب أهلية مقدم الخدمة',
+      detail: 'الإلغاء تم بدون عقوبة عليك ويمكنك اختيار موعد أو مقدم خدمة جديد.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/booking/booking-001' as const,
+    });
+  }
+
+  if (scenario.flags?.providerEligibilityUnavailable) {
+    items.unshift({
+      id: 'notification-provider-unavailable',
+      title: 'تغيرت أهلية خيار كنت تراجعه',
+      detail: 'تم سحب إجراء الحجز من بطاقة الطبيب. افتح النتائج لاختيار خيار مؤهل حالياً.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/discover/providers/results' as const,
+    });
+  }
+
+  if (scenario.flags?.carePlanAmended) {
+    items.unshift({
+      id: 'notification-plan-amended',
+      title: 'وصل تعديل على خطتك العلاجية',
+      detail: 'النسخة المقبولة الحالية ما زالت الحاكمة حتى توافق على التعديل ويُؤكد.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/care/case-001/plan' as const,
+    });
+  }
+
+  if (scenario.flags?.carePlanAmendmentAccepted) {
+    items.unshift({
+      id: 'notification-plan-amendment-accepted',
+      title: 'تم اعتماد النسخة الجديدة من الخطة',
+      detail: 'الخطة 3 أصبحت النسخة الحاكمة وتم إنشاء لقطة مالية جديدة مع حفظ النسخة السابقة.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/care/case-001/plan' as const,
+    });
+  }
+
+  if (scenario.flags?.careStageReopened) {
+    items.unshift({
+      id: 'notification-stage-reopened',
+      title: 'تم تصحيح مرحلة علاجية',
+      detail: 'أعيد فتح مرحلة سابقة مع حفظ سبب التصحيح والسجل السابق.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/care/case-001/stage/stage-assessment' as const,
+    });
+  }
+
+  if (scenario.flags?.followUpDue || scenario.flags?.followUpOverdue) {
+    items.unshift({
+      id: 'notification-follow-up',
+      title: scenario.flags?.followUpOverdue ? 'المتابعة أصبحت متأخرة' : 'المتابعة مستحقة الآن',
+      detail: 'افتح الحالة لمراجعة المتابعة والإجراء المطلوب.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/care/case-001/follow-ups' as const,
+    });
+  }
+
+  if (scenario.flags?.followUpCompleted) {
+    items.unshift({
+      id: 'notification-follow-up-completed',
+      title: 'تم تسجيل المتابعة كمكتملة',
+      detail: 'لم يعد هناك إجراء مطلوب لهذه المتابعة.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/care/case-001/follow-ups' as const,
+    });
+  }
+
+  if (scenario.flags?.reviewVerificationPending) {
+    items.unshift({
+      id: 'notification-review-verification',
+      title: 'تقييمك قيد التحقق',
+      detail: 'تم استلام التقييم لكنه لم يصبح منشوراً قبل اكتمال التحقق.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/care/case-001/reviews/review-001' as const,
+    });
+  }
+
+  if (scenario.flags?.claimDecision) {
+    items.unshift({
+      id: 'notification-claim-decision',
+      title: 'صدر قرار على مطالبتك',
+      detail: 'افتح المطالبة لعرض مصدر القرار وسببه وأثره.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/care/case-001/claims/claim-001' as const,
+    });
+  }
+
+  if (scenario.flags?.financeLifecycle) {
+    items.unshift({
+      id: 'notification-finance-disputed',
+      title: 'يوجد حدث مالي يحتاج توضيحاً',
+      detail: 'تم تسجيل اعتراض على حدث مالي، والسجل الأصلي ما زال محفوظاً.',
+      timeLabel: 'الآن',
+      unread: true,
+      href: '/care/case-001/financial/timeline' as const,
+    });
+  }
+
+  return items;
+}
+
+function HeaderNotificationButton() {
+  const router = useRouter();
+  const { colors } = useAppTheme();
+  const scenario = useMockScenario((state) => state.scenario);
+  const getSurfaceState = useMockScenario((state) => state.getSurfaceState);
+  const readNotificationIds = useMockScenario((state) => state.readNotificationIds);
+  const hasUnreadNotifications =
+    getSurfaceState('notifications') !== 'empty-no-data' &&
+    getMockNotificationsForScenario(scenario).some(
+      (notification) => notification.unread && !readNotificationIds.includes(notification.id),
+    );
+
+  return (
+    <Pressable
+      accessibilityLabel="الإشعارات"
+      accessibilityRole="button"
+      className="rounded-[13px] active:bg-state-selected"
+      style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+      hitSlop={4}
+      onPress={() => router.push('/notifications')}
+    >
+      <CenteredActionIcon name="bell" frameSize={44} iconSize={22} color={colors.text.primary} />
+      {hasUnreadNotifications ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 7,
+            right: 7,
+            width: 8,
+            height: 8,
+            borderRadius: 4,
+            backgroundColor: colors.tone.danger.text,
+          }}
+        />
+      ) : null}
+    </Pressable>
+  );
+}
+
+
+type Tone = 'primary' | 'success' | 'warning' | 'info' | 'danger' | 'neutral';
+
+const toneClasses: Record<Tone, string> = {
+  primary: 'bg-action-subtle',
+  success: 'bg-tone-success-fill',
+  warning: 'bg-tone-warning-fill',
+  info: 'bg-tone-info-fill',
+  danger: 'bg-tone-danger-fill',
+  neutral: 'bg-surface-subtle',
+};
+
+const textToneClasses: Record<Tone, string> = {
+  primary: 'text-content-link',
+  success: 'text-tone-success-text',
+  warning: 'text-tone-warning-text',
+  info: 'text-tone-info-text',
+  danger: 'text-tone-danger-text',
+  neutral: 'text-content-secondary',
+};
+
+function CareV5Card({ children, className }: PropsWithChildren<{ className?: string }>) {
+  return (
+    <View
+      className={cn('rounded-[14px] border border-border-subtle bg-surface-default', className)}
+    >
+      {children}
+    </View>
+  );
+}
+
+function CareV5Badge({ label, tone = 'primary' }: { label: string; tone?: Tone }) {
+  return (
+    <View className={cn('max-w-full shrink rounded-[7px] px-1.5 py-0.5', toneClasses[tone])}>
+      <CompactBadgeLabel label={label} className={textToneClasses[tone]} />
+    </View>
+  );
+}
+
+const defaultCareFilterIcons: Record<string, AppIconName> = {
+  الكل: { ios: 'square.grid.2x2', android: 'apps', web: 'apps' },
+  'قيد العلاج': { ios: 'heart.text.square', android: 'favorite_border', web: 'favorite_border' },
+  علاج: { ios: 'cross.case', android: 'medical_services', web: 'medical_services' },
+  قادمة: { ios: 'calendar', android: 'calendar_month', web: 'calendar_month' },
+  مكتملة: { ios: 'checkmark.circle', android: 'check_circle_outline', web: 'check_circle_outline' },
+  ماليات: { ios: 'banknote', android: 'payments', web: 'payments' },
+  مشكلات: { ios: 'exclamationmark.triangle', android: 'warning', web: 'warning' },
+  ملغاة: { ios: 'xmark.circle', android: 'cancel', web: 'cancel' },
+};
+
+function CareFilterTabs({
+  items,
+  selected,
+  onChange,
+  icons,
+  iconPlacement = 'inline',
+}: {
+  items: readonly string[];
+  selected: string;
+  onChange: (item: string) => void;
+  icons?: Record<string, AppIconName>;
+  iconPlacement?: 'inline' | 'top';
+}) {
+  return (
+    <View className={iconPlacement === 'top' ? 'mt-2' : 'mt-2.5'}>
+      <SectionTabs
+        value={selected}
+        onValueChange={onChange}
+        stacked={iconPlacement === 'top'}
+        solidActive
+        items={items.map((item) => ({
+          value: item,
+          label: item,
+          icon: icons?.[item] ?? defaultCareFilterIcons[item],
+        }))}
+      />
+    </View>
+  );
+}
+
+
+// Local styling and direction utilities.
+function cn(...classes: (string | false | null | undefined)[]): string {
+  return classes.filter(Boolean).join(' ');
+}
+
 
 // Local booking training fixtures and helpers.
 type MockBookingStatus =

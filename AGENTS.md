@@ -12,11 +12,11 @@ When code and canonical documentation disagree, reconcile the mismatch instead o
 
 - Expo Router files in `src/app` own the complete page implementation: page-local types, constants, local mock fixtures, helpers, hooks, state, components and handlers live in the same .tsx file.
 - Each route has a default export; layouts own navigation and state scoped across their child routes.
-- Only genuinely reused code belongs in `src/shared` (components, hooks, state, types, utilities, theme, storage).
+- Shared components, hooks, state, theme and storage may remain in `src/shared`. Standalone `shared/types` and `shared/utils` directories have been removed. Put type declarations and utility functions directly in each consuming route, component or store, including reused stateless helpers. Do not create replacement sidecar files. Types that describe an actual shared component or store may remain with that owner. Keep mutable shared state single-instance.
 - Routes must not import other route modules; intentionally identical routes may share one implementation in `src/shared/components`. Shared modules must not import route modules. Routes may reuse shared modules; do not create circular dependencies or duplicate shared session state.
 - `src/features` has been removed. Do not recreate feature folders, API foundations or page-specific sidecar modules.
 - Preserve routes, deep links, design, behavior and persisted state during migration. Remove unused code only after checking references.
-- Keep page-local code organized in sections: imports, types, constants, utilities, hooks, components, default page.
+- Keep page-local code organized within the same file: imports, types, constants and mock fixtures, utilities, hooks, components, default page. Intentional duplication of static fixtures and stateless helpers is permitted for this teaching variant, not a general production recommendation.
 
 ## Current mock-first rule
 

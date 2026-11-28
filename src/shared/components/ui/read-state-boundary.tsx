@@ -5,7 +5,20 @@ import { AppText } from '@/shared/components/ui/app-text';
 import { EmptyState } from '@/shared/components/ui/empty-state';
 import { StateView } from '@/shared/components/ui/state-view';
 import { StatusIndicator } from '@/shared/components/ui/status-indicator';
-import type { StructuralReadState } from '@/shared/types/structural-read-state';
+
+// Local types.
+type StructuralReadState =
+  | 'loading-initial'
+  | 'loading-refresh'
+  | 'empty-no-data'
+  | 'empty-filtered'
+  | 'partial'
+  | 'stale'
+  | 'error-fetch'
+  | 'error-permission'
+  | 'success';
+
+
 
 interface ReadStateNoticeProps {
   state: StructuralReadState;

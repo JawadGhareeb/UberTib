@@ -1,6 +1,27 @@
 import { create } from 'zustand';
 import { registerSessionStore } from '@/shared/state/session-stores';
-import { defaultProviderFilters, type ProviderFilterFlags, type ProviderFilterKey } from '@/shared/utils/discovery/provider-filters';
+
+// Local discovery utilities.
+type ProviderFilterKey =
+  | 'area'
+  | 'soonest'
+  | 'price'
+  | 'rating'
+  | 'branch'
+  | 'payment';
+
+type ProviderFilterFlags = Record<ProviderFilterKey, boolean>;
+
+const defaultProviderFilters: ProviderFilterFlags = {
+  area: false,
+  soonest: false,
+  price: false,
+  rating: false,
+  branch: false,
+  payment: false,
+};
+
+
 
 /** Search-page comparison stays local until the user explicitly opens the table. */
 interface CatalogComparisonSelection {

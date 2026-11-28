@@ -1,8 +1,14 @@
 import type { PropsWithChildren } from 'react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-import type { Coordinate } from '@/shared/components/location/profile-location-map.types';
+
 import { secureStorage } from '@/shared/storage/secure-storage';
+
+interface Coordinate {
+  latitude: number;
+  longitude: number;
+}
+
 
 export interface PreferredLocation {
   coordinate: Coordinate;

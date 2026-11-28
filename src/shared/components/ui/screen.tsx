@@ -4,7 +4,13 @@ import { KeyboardAvoidingView as ControlledKeyboardAvoidingView } from 'react-na
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useResolveClassNames } from 'uniwind';
 
-import { cn } from '@/shared/utils/cn';
+// Local styling and direction utilities.
+function cn(...classes: (string | false | null | undefined)[]): string {
+  return classes.filter(Boolean).join(' ');
+}
+
+
+
 
 interface ScreenProps extends PropsWithChildren {
   header?: ReactNode;
